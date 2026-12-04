@@ -15,10 +15,26 @@
       var raw = localStorage.getItem(STORE_KEY);
       if (raw) {
         var s = JSON.parse(raw);
-        if (s && s.version === 1 && Array.isArray(s.members) && Array.isArray(s.matches)) return s;
+        if (s && s.version === 1 && Array.isArray(s.members) && Array.isArray(s.matches)) return upgrade(s);
       }
     } catch (e) { storageOk = false; }
     return D.seed();
+  }
+  /* Dados de demonstração antigos ganham agenda, recados, salas e o extrato de moedas. */
+  function upgrade(s) {
+    if (!Array.isArray(s.ledger)) {
+      var extra = D.seedComunidade(new Date());
+      var ids = s.members.map(function (m) { return m.id; });
+      var known = function (id) { return ids.indexOf(id) !== -1; };
+      s.events = Array.isArray(s.events) ? s.events : extra.events.filter(function (e) { return known(e.createdBy); });
+      s.posts = Array.isArray(s.posts) ? s.posts : extra.posts.filter(function (p) { return known(p.authorId); });
+      s.rooms = Array.isArray(s.rooms) ? s.rooms : [];
+      s.ledger = s.members.map(function (m) { return { memberId: m.id, delta: 100, reason: 'abertura', ref: null, createdAt: '2026-11-20T12:00:00' }; });
+      s.matches.forEach(function (m) {
+        if (m.countedAt && known(m.winnerId)) s.ledger.push({ memberId: m.winnerId, delta: 10, reason: 'vitoria', ref: m.id, createdAt: m.countedAt });
+      });
+    }
+    return s;
   }
   function save() {
     try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); storageOk = true; }
@@ -74,6 +90,7 @@
 
   function useServerState(snapshot) {
     state = snapshot;
+    ['events', 'posts', 'rooms', 'ledger'].forEach(function (k) { if (!Array.isArray(state[k])) state[k] = []; });
     state.members.forEach(function (m) {
       m.decks.forEach(function (d) {
         if (!d.image) d.image = D.offlineCommander(d.commander).image;
@@ -106,8 +123,8 @@
     } catch (error) {
       if (generation !== authGeneration) return;
       if (error.message === 'membership_required' || error.code === 'PGRST301') showGate(error);
-      else if (formError?.isConnected) formError.textContent = 'Não foi possível salvar a alteração. Confira os dados e tente novamente.';
-      else toast('Não foi possível salvar a alteração. Atualize a página e tente novamente.');
+      else if (formError?.isConnected) formError.textContent = ERRORS[error.message] || 'Não foi possível salvar a alteração. Confira os dados e tente novamente.';
+      else toast(ERRORS[error.message] || 'Não foi possível salvar a alteração. Atualize a página e tente novamente.');
     } finally {
       writeBusy = false;
     }
@@ -180,11 +197,134 @@
     match.confirmations[memberId] = true;
     if (!match.countedAt && confirmedCount(match) === match.players.length) {
       match.countedAt = new Date().toISOString();
+      ledgerAdd(match.winnerId, WIN_BONUS, 'vitoria', match.id);
+      if (match.roomId) settleRoom(room(match.roomId), match.winnerId);
       toast('Expediente nº ' + pad(match.number) + ' homologado. Vitória de ' + member(match.winnerId).name + ' contabilizada.');
     } else {
       toast('Assinatura registrada. Faltam ' + (match.players.length - confirmedCount(match)) + '.');
     }
     save();
+  }
+
+  /* ---------- Moedas, agenda, recados e salas ----------
+     No site publicado, tudo isso é decidido pelo banco (funções gabinete_*). Na demonstração,
+     as mesmas regras rodam aqui, sobre o localStorage. */
+  var WIN_BONUS = 10;
+  var REASONS = {
+    abertura: 'Saldo de abertura', vitoria: 'Vitória homologada', aposta: 'Aposta feita',
+    aposta_retirada: 'Aposta retirada', aposta_devolvida: 'Aposta devolvida', aposta_ganha: 'Aposta ganha'
+  };
+  var ERRORS = {
+    insufficient_coins: 'Saldo insuficiente para essa aposta.',
+    bets_closed: 'As apostas desta sala já fecharam.',
+    room_closed: 'Esta sala não aceita mais alterações.',
+    room_full: 'A sala já tem 6 jogadores.',
+    room_needs_players: 'A sala precisa de pelo menos dois jogadores.',
+    room_players_mismatch: 'Os jogadores do resultado precisam ser os mesmos da sala.',
+    bet_exists: 'Você já apostou nesta sala.',
+    not_in_room: 'Só quem está na sala pode apostar, e só em jogadores da sala.',
+    cannot_leave: 'Não é possível sair desta sala agora.',
+    room_not_owned: 'Só quem abriu a sala pode fazer isso.'
+  };
+  function fail(code) { throw new Error(code); }
+  function nowIso() { return new Date().toISOString(); }
+  function newId(prefix) { return demo ? uid(prefix) : crypto.randomUUID(); }
+  function byDate(k, desc) { return function (a, b) { var d = Date.parse(a[k]) - Date.parse(b[k]); return desc ? -d : d; }; }
+  function room(id) { return state.rooms.find(function (r) { return r.id === id; }); }
+  function coins(id) {
+    if (!demo) { var m = member(id); return m && typeof m.coins === 'number' ? m.coins : 0; }
+    return state.ledger.reduce(function (s, l) { return l.memberId === id ? s + l.delta : s; }, 0);
+  }
+  function ledgerAdd(memberId, delta, reason, ref) {
+    state.ledger.push({ memberId: memberId, delta: delta, reason: reason, ref: ref, createdAt: nowIso() });
+  }
+  function refundBets(r, who) {
+    r.bets = r.bets.filter(function (b) {
+      if (who && b.memberId !== who && b.pickId !== who) return true;
+      ledgerAdd(b.memberId, b.amount, 'aposta_devolvida', r.id);
+      return false;
+    });
+  }
+  /* Pote dividido entre quem acertou, em proporção ao que apostou. Sem acertos, devolve tudo. */
+  function settleRoom(r, winner) {
+    if (!r || r.settledAt) return;
+    var pot = 0, win = 0;
+    r.bets.forEach(function (b) { pot += b.amount; if (b.pickId === winner) win += b.amount; });
+    if (pot > 0 && win === 0) refundBets(r);
+    else if (pot > 0) {
+      var winners = r.bets.filter(function (b) { return b.pickId === winner; }), paid = 0;
+      winners.forEach(function (b) {
+        var v = Math.floor(b.amount * pot / win);
+        if (v > 0) { ledgerAdd(b.memberId, v, 'aposta_ganha', r.id); paid += v; }
+      });
+      if (pot - paid > 0) {
+        var top = winners.slice().sort(function (a, b) { return b.amount - a.amount || (a.memberId < b.memberId ? -1 : 1); })[0];
+        ledgerAdd(top.memberId, pot - paid, 'aposta_ganha', r.id);
+      }
+    }
+    r.settledAt = nowIso();
+  }
+  function local(name, a) {
+    var cur = state.currentId, r;
+    if (name === 'create_event') {
+      state.events.push({ id: a.p_id, title: a.p_title.trim(), description: (a.p_description || '').trim(), startsAt: a.p_starts_at, createdBy: cur, createdAt: nowIso() });
+    } else if (name === 'delete_event') {
+      state.events = state.events.filter(function (e) { return !(e.id === a.p_id && e.createdBy === cur); });
+    } else if (name === 'create_post') {
+      state.posts.unshift({ id: a.p_id, authorId: cur, text: a.p_text.trim(), createdAt: nowIso() });
+    } else if (name === 'delete_post') {
+      state.posts = state.posts.filter(function (p) { return !(p.id === a.p_id && p.authorId === cur); });
+    } else if (name === 'create_room') {
+      state.rooms.unshift({ id: a.p_id, title: a.p_title.trim(), link: a.p_link, startsAt: a.p_starts_at, status: 'aberta',
+        createdBy: cur, createdAt: nowIso(), matchId: null, settledAt: null, players: [cur], bets: [] });
+    } else if (name === 'join_room') {
+      r = room(a.p_id);
+      if (!r || r.status !== 'aberta') fail('room_closed');
+      if (r.players.length >= 6) fail('room_full');
+      if (r.players.indexOf(cur) === -1) r.players.push(cur);
+    } else if (name === 'leave_room') {
+      r = room(a.p_id);
+      if (!r || r.status !== 'aberta' || r.createdBy === cur) fail('cannot_leave');
+      refundBets(r, cur);
+      r.players = r.players.filter(function (id) { return id !== cur; });
+    } else if (name === 'start_room') {
+      r = room(a.p_id);
+      if (!r || r.status !== 'aberta' || r.createdBy !== cur) fail('room_not_owned');
+      if (r.players.length < 2) fail('room_needs_players');
+      r.status = 'em_jogo';
+    } else if (name === 'cancel_room') {
+      r = room(a.p_id);
+      if (!r || r.createdBy !== cur || r.matchId || (r.status !== 'aberta' && r.status !== 'em_jogo')) fail('room_not_owned');
+      refundBets(r);
+      r.status = 'cancelada';
+      r.settledAt = nowIso();
+    } else if (name === 'place_bet') {
+      r = room(a.p_room);
+      if (!r || r.status !== 'aberta') fail('bets_closed');
+      if (r.players.indexOf(cur) === -1 || r.players.indexOf(a.p_pick) === -1) fail('not_in_room');
+      if (r.bets.some(function (b) { return b.memberId === cur; })) fail('bet_exists');
+      if (!(a.p_amount >= 1) || a.p_amount > coins(cur)) fail('insufficient_coins');
+      r.bets.push({ memberId: cur, pickId: a.p_pick, amount: a.p_amount });
+      ledgerAdd(cur, -a.p_amount, 'aposta', r.id);
+    } else if (name === 'withdraw_bet') {
+      r = room(a.p_room);
+      if (!r || r.status !== 'aberta') fail('bets_closed');
+      var bet = r.bets.find(function (b) { return b.memberId === cur; });
+      if (bet) { r.bets = r.bets.filter(function (b) { return b !== bet; }); ledgerAdd(cur, bet.amount, 'aposta_retirada', r.id); }
+    }
+  }
+  /* Uma ação: no site publicado vai ao banco; na demonstração roda as regras locais. */
+  function act(name, args, after, errEl) {
+    if (!demo) return writeServer(name, args, after, errEl);
+    try { local(name, args); }
+    catch (e) {
+      var msg = ERRORS[e.message] || 'Não foi possível concluir a ação.';
+      if (errEl && errEl.isConnected) errEl.textContent = msg; else toast(msg);
+      return;
+    }
+    save();
+    render();
+    if (after) after();
   }
 
   /* Vitórias derivadas das partidas homologadas: cada partida conta no máximo uma vez. */
@@ -271,7 +411,7 @@
     var pending = state.matches.filter(function (m) { return !isCounted(m); }).length;
     var done = state.matches.length - pending;
     var mine = statsFor(state.currentId).pending;
-    return '' +
+    return viewAgenda() +
       '<section class="hero">' +
         '<div class="hero-text">' +
           '<p class="kicker">Ofício circular nº 001 · Comunidade de Commander</p>' +
@@ -297,6 +437,7 @@
         '<div class="ordem-item"><strong>' + state.members.length + '</strong><span>' + (demo ? 'membros fictícios' : 'membros cadastrados') + '</span></div>' +
         '<div class="ordem-item' + (mine ? ' ordem-alert' : '') + '"><strong>' + mine + '</strong><span>pendências de ' + esc(me().name) + '</span></div>' +
       '</section>' +
+      '<div class="inicio-grid">' + viewFeed() + viewRanking() + '</div>' +
       '<section class="acessos">' +
         '<a class="pasta" href="#/competicoes">' +
           '<span class="pasta-aba">Setor 01</span>' +
@@ -318,8 +459,328 @@
       '</section>' : '');
   }
 
+  /* Classificação: vitórias homologadas; empate desfeito por aproveitamento e depois por partidas. */
+  function viewRanking() {
+    var rows = state.members.map(function (m) {
+      var s = statsFor(m.id);
+      return { m: m, wins: s.wins, played: s.played, rate: s.played ? s.wins / s.played : 0 };
+    }).sort(function (a, b) {
+      return b.wins - a.wins || b.rate - a.rate || b.played - a.played || a.m.name.localeCompare(b.m.name, 'pt-BR');
+    });
+    var pos = 0;
+    var body = rows.map(function (r, i) {
+      var prev = rows[i - 1];
+      if (!prev || prev.wins !== r.wins || prev.rate !== r.rate || prev.played !== r.played) pos = i + 1;
+      var isMe = r.m.id === state.currentId;
+      return '<tr class="' + (pos <= 3 && r.wins ? 'rank-podio rank-' + pos : '') + (isMe ? ' rank-eu' : '') + '">' +
+        '<td class="rank-pos">' + (pos === 1 && r.wins ? '<span aria-hidden="true">♛</span> ' : '') + pos + 'º</td>' +
+        '<td class="rank-membro"><a href="#/perfil/' + esc(r.m.id) + '"><img class="avatar avatar-xs" src="' + esc(r.m.avatar) + '" alt="">' + esc(r.m.name) + '</a>' + (isMe ? ' <span class="voce">você</span>' : '') + '</td>' +
+        '<td class="rank-num"><strong>' + r.wins + '</strong></td>' +
+        '<td class="rank-num">' + r.played + '</td>' +
+        '<td class="rank-num">' + (r.played ? Math.round(r.rate * 100) + '%' : '—') + '</td>' +
+      '</tr>';
+    }).join('');
+    return '<section class="ranking" aria-labelledby="t-ranking">' +
+      '<h2 id="t-ranking" class="bloco-titulo">Quadro de honra</h2>' +
+      '<div class="ranking-folha">' +
+        '<p class="ranking-nota">Só contam partidas homologadas, com a assinatura de toda a mesa.</p>' +
+        '<div class="ranking-rolagem"><table class="ranking-tabela">' +
+          '<thead><tr><th scope="col">Pos.</th><th scope="col">Membro</th><th scope="col" class="rank-num">Vitórias</th><th scope="col" class="rank-num">Partidas</th><th scope="col" class="rank-num">Aproveit.</th></tr></thead>' +
+          '<tbody>' + body + '</tbody>' +
+        '</table></div>' +
+      '</div>' +
+    '</section>';
+  }
+
+  /* ----- Agenda (topo do Início) ----- */
+  var MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  var DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+  var agendaMonth = null, agendaDay = null, eventFormOpen = false;
+  /* Rascunhos dos campos (data-keep), para nada se perder quando a página é redesenhada. */
+  var keep = {};
+  function kv(k, d) { return keep[k] != null ? keep[k] : d; }
+  function clearKeep(prefix) { Object.keys(keep).forEach(function (k) { if (k.indexOf(prefix) === 0) delete keep[k]; }); }
+  function ymd(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  function fmtDia(k) { var p = k.split('-'); return Number(p[2]) + ' de ' + MESES[Number(p[1]) - 1]; }
+  function fmtHora(iso) { return new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); }
+  function localIso(date, time) {
+    var d = String(date || '').split('-').map(Number), t = String(time || '').split(':').map(Number);
+    if (d.length !== 3 || d.some(isNaN)) return null;
+    var dt = new Date(d[0], d[1] - 1, d[2], t[0] || 0, t[1] || 0);
+    return isNaN(dt) ? null : dt.toISOString();
+  }
+  function nomeLink(id) {
+    var m = member(id);
+    return m ? '<a href="#/perfil/' + esc(m.id) + '">' + esc(m.name) + '</a>' : 'Alguém';
+  }
+  function eventoItem(e) {
+    var d = new Date(e.startsAt);
+    var own = e.createdBy === state.currentId;
+    return '<li class="evento' + (Date.parse(e.startsAt) < Date.now() ? ' evento-passado' : '') + '">' +
+      '<span class="evento-data" aria-hidden="true"><b>' + d.getDate() + '</b>' + MESES[d.getMonth()].slice(0, 3) + '</span>' +
+      '<div class="evento-corpo">' +
+        '<p class="evento-titulo">' + esc(e.title) + '</p>' +
+        '<p class="evento-meta">' + esc(fmtDia(ymd(d))) + ', ' + esc(fmtHora(e.startsAt)) + ' · por ' + nomeLink(e.createdBy) + '</p>' +
+        (e.description ? '<p class="evento-desc">' + esc(e.description) + '</p>' : '') +
+      '</div>' +
+      (own ? '<button type="button" class="btn btn-link btn-sm btn-perigo" data-action="event-del" data-id="' + esc(e.id) + '" aria-label="Remover o evento ' + esc(e.title) + '">Remover</button>' : '') +
+    '</li>';
+  }
+  function viewAgenda() {
+    var today = new Date();
+    if (!agendaMonth) agendaMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+    var y = agendaMonth.getFullYear(), mo = agendaMonth.getMonth();
+    var events = state.events.slice().sort(byDate('startsAt'));
+    var byDay = {};
+    events.forEach(function (e) { var k = ymd(new Date(e.startsAt)); (byDay[k] = byDay[k] || []).push(e); });
+    var cells = DIAS.map(function (d) { return '<span class="cal-semana" aria-hidden="true">' + d + '</span>'; }).join('');
+    for (var i = 0; i < new Date(y, mo, 1).getDay(); i++) cells += '<span class="cal-vazio" aria-hidden="true"></span>';
+    var days = new Date(y, mo + 1, 0).getDate();
+    for (var d = 1; d <= days; d++) {
+      var k = ymd(new Date(y, mo, d)), n = (byDay[k] || []).length;
+      cells += '<button type="button" class="cal-dia' + (k === ymd(today) ? ' cal-hoje' : '') + (k === agendaDay ? ' cal-sel' : '') + (n ? ' cal-tem' : '') + '"' +
+        ' data-action="agenda-day" data-d="' + k + '" aria-pressed="' + (k === agendaDay) + '"' +
+        ' aria-label="' + d + ' de ' + MESES[mo] + (n ? ', ' + n + (n === 1 ? ' evento' : ' eventos') : '') + '">' +
+        d + (n ? '<i aria-hidden="true"></i>' : '') + '</button>';
+    }
+    var list, titulo;
+    if (agendaDay) { list = byDay[agendaDay] || []; titulo = 'Em ' + fmtDia(agendaDay); }
+    else {
+      var corte = Date.now() - 3 * 3600 * 1000;
+      list = events.filter(function (e) { return Date.parse(e.startsAt) >= corte; }).slice(0, 5);
+      titulo = 'Próximos eventos';
+    }
+    var form = eventFormOpen
+      ? '<form id="event-form" class="evento-form" novalidate>' +
+          '<label class="campo"><span>Título</span><input type="text" data-keep="evTitle" maxlength="80" placeholder="Ex.: Gameplay de sexta no Convoke" value="' + esc(kv('evTitle', '')) + '"></label>' +
+          '<div class="evento-form-linha">' +
+            '<label class="campo"><span>Data</span><input type="date" data-keep="evDate" value="' + esc(kv('evDate', agendaDay || ymd(today))) + '"></label>' +
+            '<label class="campo"><span>Hora</span><input type="time" data-keep="evTime" value="' + esc(kv('evTime', '20:00')) + '"></label>' +
+          '</div>' +
+          '<label class="campo"><span>Detalhes (opcional)</span><textarea data-keep="evDesc" maxlength="280" rows="2" placeholder="Bracket, link da sala, o que levar…">' + esc(kv('evDesc', '')) + '</textarea></label>' +
+          '<p class="form-erro" id="event-erro" role="alert"></p>' +
+          '<div class="form-botoes"><button type="submit" class="btn btn-primary btn-sm">Marcar na agenda</button>' +
+          '<button type="button" class="btn btn-link btn-sm" data-action="event-cancel">Cancelar</button></div>' +
+        '</form>'
+      : '<button type="button" class="btn btn-primary btn-sm agenda-novo" data-action="event-open">+ Marcar evento</button>';
+    return '<section class="agenda" aria-labelledby="t-agenda">' +
+      '<h2 id="t-agenda" class="bloco-titulo">Agenda do Gabinete</h2>' +
+      '<div class="agenda-folha">' +
+        '<div class="calendario">' +
+          '<div class="cal-cab">' +
+            '<button type="button" class="cal-nav" data-action="agenda-mes" data-delta="-1" aria-label="Mês anterior">‹</button>' +
+            '<p class="cal-mes" aria-live="polite">' + MESES[mo] + ' de ' + y + '</p>' +
+            '<button type="button" class="cal-nav" data-action="agenda-mes" data-delta="1" aria-label="Próximo mês">›</button>' +
+          '</div>' +
+          '<div class="cal-grade">' + cells + '</div>' +
+        '</div>' +
+        '<div class="agenda-lista">' +
+          '<div class="agenda-lista-cab"><p class="agenda-titulo">' + esc(titulo) + '</p>' +
+            (agendaDay ? '<button type="button" class="btn btn-link btn-sm" data-action="agenda-day" data-d="">Ver próximos</button>' : '') + '</div>' +
+          (list.length ? '<ul class="eventos">' + list.map(eventoItem).join('') + '</ul>'
+            : '<p class="vazio-papel">' + (agendaDay ? 'Nada marcado neste dia.' : 'Nenhum evento marcado. Que tal o primeiro?') + '</p>') +
+          form +
+        '</div>' +
+      '</div>' +
+    '</section>';
+  }
+  function submitEvent() {
+    var err = document.getElementById('event-erro');
+    var title = kv('evTitle', '').trim();
+    var when = localIso(kv('evDate', agendaDay || ymd(new Date())), kv('evTime', '20:00'));
+    if (!title) { err.textContent = 'Dê um título ao evento.'; return; }
+    if (!when) { err.textContent = 'Escolha a data do evento.'; return; }
+    act('create_event', { p_id: newId('e'), p_title: title, p_description: kv('evDesc', '').trim(), p_starts_at: when }, function () {
+      clearKeep('ev');
+      eventFormOpen = false;
+      var dt = new Date(when);
+      agendaDay = ymd(dt);
+      agendaMonth = new Date(dt.getFullYear(), dt.getMonth(), 1);
+      render();
+      toast('Evento marcado na agenda.');
+    }, err);
+  }
+
+  /* ----- Mural (feed) ----- */
+  var feedLimit = 12;
+  function feedItems() {
+    var items = state.posts.map(function (p) { return { t: p.createdAt, post: p }; });
+    state.matches.forEach(function (m) {
+      items.push({ t: m.createdAt, icon: '✎', html: nomeLink(m.registeredBy) + ' registrou o expediente nº ' + pad(m.number) + '.' });
+      if (m.countedAt) items.push({ t: m.countedAt, icon: '♛', html: 'Vitória de ' + nomeLink(m.winnerId) + ' homologada no expediente nº ' + pad(m.number) + '. +' + WIN_BONUS + ' moedas.' });
+    });
+    state.events.forEach(function (e) {
+      items.push({ t: e.createdAt, icon: '▦', html: nomeLink(e.createdBy) + ' marcou “' + esc(e.title) + '” para ' + esc(fmtDia(ymd(new Date(e.startsAt)))) + '.' });
+    });
+    state.rooms.forEach(function (r) {
+      items.push({ t: r.createdAt, icon: '◎', html: nomeLink(r.createdBy) + ' abriu a sala “' + esc(r.title) + '” no Convoke.' });
+    });
+    return items.filter(function (i) { return i.t && !isNaN(Date.parse(i.t)); }).sort(byDate('t', true));
+  }
+  function viewFeed() {
+    var items = feedItems();
+    var shown = items.slice(0, feedLimit);
+    var txt = kv('postText', '');
+    return '<section class="feed" aria-labelledby="t-feed">' +
+      '<h2 id="t-feed" class="bloco-titulo">Mural do Gabinete</h2>' +
+      '<form id="post-form" class="recado-form" novalidate>' +
+        '<textarea data-keep="postText" id="post-text" maxlength="280" rows="2" aria-label="Recado para a comunidade" placeholder="Deixe um recado para a comunidade…">' + esc(txt) + '</textarea>' +
+        '<div class="recado-pe"><span class="recado-cont" id="post-count">' + txt.length + '/280</span>' +
+        '<button type="submit" class="btn btn-primary btn-sm">Publicar recado</button></div>' +
+        '<p class="form-erro" id="post-erro" role="alert"></p>' +
+      '</form>' +
+      (items.length ? '<ol class="feed-lista">' + shown.map(function (i) {
+        if (i.post) {
+          var p = i.post, a = member(p.authorId) || { name: 'Membro removido', avatar: '' };
+          return '<li class="feed-item recado">' +
+            '<img class="avatar avatar-sm" src="' + esc(a.avatar) + '" alt="">' +
+            '<div class="feed-corpo"><p class="feed-meta">' + nomeLink(p.authorId) + ' · <time datetime="' + esc(p.createdAt) + '">' + esc(fmtDate(p.createdAt)) + '</time></p>' +
+            '<p class="recado-texto">' + esc(p.text) + '</p></div>' +
+            (p.authorId === state.currentId ? '<button type="button" class="btn btn-link btn-sm btn-perigo" data-action="post-del" data-id="' + esc(p.id) + '">Apagar</button>' : '') +
+          '</li>';
+        }
+        return '<li class="feed-item atividade"><span class="feed-icone" aria-hidden="true">' + i.icon + '</span>' +
+          '<div class="feed-corpo"><p>' + i.html + '</p><p class="feed-meta"><time datetime="' + esc(i.t) + '">' + esc(fmtDate(i.t)) + '</time></p></div></li>';
+      }).join('') + '</ol>' : '<p class="vazio">O mural ainda está em branco.</p>') +
+      (items.length > shown.length ? '<button type="button" class="btn btn-ghost btn-sm feed-mais" data-action="feed-more">Mostrar mais</button>' : '') +
+    '</section>';
+  }
+  function submitPost() {
+    var err = document.getElementById('post-erro');
+    var text = kv('postText', '').trim();
+    if (!text) { err.textContent = 'Escreva o recado antes de publicar.'; return; }
+    act('create_post', { p_id: newId('r'), p_text: text }, function () {
+      clearKeep('postText');
+      render();
+      toast('Recado publicado no mural.');
+    }, err);
+  }
+
+  /* ----- Salas do Convoke e apostas ----- */
+  var roomFormOpen = false;
+  function validateConvoke(input) {
+    var s = String(input || '').trim();
+    if (!s) return { ok: false, msg: 'Cole o link da sala no Convoke.' };
+    var u;
+    try { u = new URL(s); } catch (e) { return { ok: false, msg: 'Cole o endereço completo, começando com https://' }; }
+    if (u.protocol !== 'https:') return { ok: false, msg: 'O link precisa usar HTTPS.' };
+    if (u.username || u.password || u.port) return { ok: false, msg: 'Use o endereço padrão do Convoke.' };
+    if (u.hostname !== 'convoke.games' && !/\.convoke\.games$/.test(u.hostname)) return { ok: false, msg: 'Só aceitamos links de convoke.games.' };
+    if (u.href.length > 300) return { ok: false, msg: 'O link é longo demais.' };
+    return { ok: true, url: u.href };
+  }
+  /* Só abrimos links que passam na mesma validação (dados antigos ou de outra origem). */
+  function salaLink(r) { var v = validateConvoke(r.link); return v.ok ? v.url : ''; }
+  var STATUS_SALA = {
+    aberta: ['Aberta · apostas abertas', 'pill-ok'],
+    em_jogo: ['Em jogo · apostas fechadas', 'pill-wait'],
+    encerrada: ['Aguardando homologação', 'pill-wait']
+  };
+  function salaCard(r) {
+    var cur = state.currentId;
+    var inRoom = r.players.indexOf(cur) !== -1, owner = r.createdBy === cur;
+    var myBet = r.bets.find(function (b) { return b.memberId === cur; });
+    var pot = r.bets.reduce(function (s, b) { return s + b.amount; }, 0);
+    var match = r.matchId && state.matches.find(function (m) { return m.id === r.matchId; });
+    var st = STATUS_SALA[r.status] || ['Encerrada', 'pill-ok'];
+    var link = salaLink(r);
+    var players = r.players.map(function (id) {
+      var m = member(id) || { name: '?', avatar: '' };
+      var onMe = r.bets.filter(function (b) { return b.pickId === id; }).reduce(function (s, b) { return s + b.amount; }, 0);
+      return '<li><img class="avatar avatar-xs" src="' + esc(m.avatar) + '" alt=""> ' + nomeLink(id) +
+        (id === r.createdBy ? ' <small>(abriu)</small>' : '') + (onMe ? ' <span class="sala-odd">' + onMe + ' apostadas</span>' : '') + '</li>';
+    }).join('');
+    var bets = r.bets.map(function (b) {
+      return '<li>' + nomeLink(b.memberId) + ' apostou <b>' + b.amount + '</b> em ' + nomeLink(b.pickId) + '</li>';
+    }).join('');
+    var acoes = [];
+    if (r.status === 'aberta' && !inRoom && r.players.length < 6) acoes.push('<button type="button" class="btn btn-primary btn-sm" data-action="room-join" data-id="' + esc(r.id) + '">Entrar na sala</button>');
+    if ((r.status === 'aberta' || r.status === 'em_jogo') && inRoom && !r.matchId && r.players.length >= 2)
+      acoes.push('<button type="button" class="btn btn-primary btn-sm" data-action="room-result" data-id="' + esc(r.id) + '">Registrar resultado</button>');
+    if (r.status === 'aberta' && owner) acoes.push('<button type="button" class="btn btn-ghost-dark btn-sm" data-action="room-start" data-id="' + esc(r.id) + '"' + (r.players.length < 2 ? ' disabled' : '') + '>Começar partida (fecha apostas)</button>');
+    if (r.status === 'aberta' && inRoom && !owner) acoes.push('<button type="button" class="btn btn-link btn-sm" data-action="room-leave" data-id="' + esc(r.id) + '">Sair da sala</button>');
+    if (owner && !r.matchId && (r.status === 'aberta' || r.status === 'em_jogo')) acoes.push('<button type="button" class="btn btn-link btn-sm btn-perigo" data-action="room-cancel" data-id="' + esc(r.id) + '">Cancelar sala</button>');
+    var apostar = '';
+    if (r.status === 'aberta' && inRoom) {
+      if (myBet) apostar = '<p class="sala-minha">Sua aposta: <b>' + myBet.amount + '</b> em ' + nomeLink(myBet.pickId) + '. <button type="button" class="btn btn-link btn-sm" data-action="bet-withdraw" data-id="' + esc(r.id) + '">Retirar aposta</button></p>';
+      else {
+        var saldo = coins(cur);
+        apostar = saldo < 1 ? '<p class="sala-minha">Sem moedas para apostar.</p>' :
+          '<form class="aposta-form" data-room="' + esc(r.id) + '" novalidate>' +
+            '<label class="campo"><span>Apostar em</span><select data-keep="bp-' + esc(r.id) + '">' + r.players.map(function (id) {
+              return '<option value="' + esc(id) + '"' + (kv('bp-' + r.id, cur) === id ? ' selected' : '') + '>' + esc((member(id) || {}).name) + '</option>';
+            }).join('') + '</select></label>' +
+            '<label class="campo"><span>Moedas (saldo ' + saldo + ')</span><input type="number" min="1" max="' + saldo + '" step="1" inputmode="numeric" data-keep="ba-' + esc(r.id) + '" value="' + esc(kv('ba-' + r.id, Math.min(10, saldo))) + '"></label>' +
+            '<button type="submit" class="btn btn-primary btn-sm">Apostar</button>' +
+            '<p class="form-erro" role="alert"></p>' +
+          '</form>';
+      }
+    }
+    return '<article class="sala" id="sala-' + esc(r.id) + '">' +
+      '<header class="sala-cab"><div><p class="sala-rotulo">Sala do Convoke' + (r.startsAt ? ' · ' + esc(fmtDate(r.startsAt)) : '') + '</p>' +
+        '<h3>' + esc(r.title) + '</h3></div><span class="pill ' + st[1] + '">' + esc(st[0]) + '</span></header>' +
+      (link ? '<a class="btn btn-ghost-dark btn-sm sala-link" href="' + esc(link) + '" target="_blank" rel="noopener noreferrer">Entrar no Convoke ↗</a>' : '') +
+      '<div class="sala-grade">' +
+        '<div><p class="sala-sub">Jogadores (' + r.players.length + '/6)</p><ul class="sala-jogadores">' + players + '</ul></div>' +
+        '<div><p class="sala-sub">Pote: <b>' + pot + '</b> moedas</p>' + (bets ? '<ul class="sala-apostas">' + bets + '</ul>' : '<p class="vazio-papel">Nenhuma aposta ainda.</p>') + '</div>' +
+      '</div>' +
+      apostar +
+      (match ? '<p class="sala-minha">Resultado no <a href="#/competicoes" data-action="goto-match" data-id="' + esc(match.id) + '">expediente nº ' + pad(match.number) + '</a>. O pote é pago quando a mesa homologar.</p>' : '') +
+      (acoes.length ? '<div class="sala-acoes">' + acoes.join('') + '</div>' : '') +
+    '</article>';
+  }
+  function viewSalas() {
+    var rooms = state.rooms.filter(function (r) { return r.status === 'aberta' || r.status === 'em_jogo' || (r.status === 'encerrada' && !r.settledAt); });
+    var form = roomFormOpen
+      ? '<form id="room-form" class="sala sala-form" novalidate>' +
+          '<label class="campo"><span>Nome da sala</span><input type="text" maxlength="80" data-keep="rmTitle" placeholder="Ex.: Mesa de sexta · bracket 3" value="' + esc(kv('rmTitle', '')) + '"></label>' +
+          '<label class="campo"><span>Link da sala no Convoke</span><input type="url" maxlength="300" data-keep="rmLink" placeholder="https://convoke.games/…" value="' + esc(kv('rmLink', '')) + '"></label>' +
+          '<div class="evento-form-linha">' +
+            '<label class="campo"><span>Data (opcional)</span><input type="date" data-keep="rmDate" value="' + esc(kv('rmDate', '')) + '"></label>' +
+            '<label class="campo"><span>Hora</span><input type="time" data-keep="rmTime" value="' + esc(kv('rmTime', '21:00')) + '"></label>' +
+          '</div>' +
+          '<p class="form-erro" id="room-erro" role="alert"></p>' +
+          '<div class="form-botoes"><button type="submit" class="btn btn-primary btn-sm">Abrir sala</button>' +
+          '<button type="button" class="btn btn-link btn-sm" data-action="room-form-cancel">Cancelar</button></div>' +
+        '</form>'
+      : '';
+    return '<section class="salas" aria-labelledby="t-salas">' +
+      '<div class="salas-cab"><h2 id="t-salas" class="bloco-titulo">Salas do Convoke</h2>' +
+        (roomFormOpen ? '' : '<button type="button" class="btn btn-primary btn-sm" data-action="room-form-open">+ Abrir sala</button>') + '</div>' +
+      '<p class="salas-nota">Abra uma sala, deixe o link do Convoke e chame a mesa. Enquanto a sala está aberta, cada jogador pode apostar moedas em quem vai ganhar; quem acertar divide o pote quando a partida for homologada. Toda vitória homologada vale +' + WIN_BONUS + ' moedas.</p>' +
+      form +
+      (rooms.length ? '<div class="salas-lista">' + rooms.map(salaCard).join('') + '</div>' : (roomFormOpen ? '' : '<p class="vazio">Nenhuma sala aberta agora.</p>')) +
+    '</section>';
+  }
+  function submitRoom() {
+    var err = document.getElementById('room-erro');
+    var title = kv('rmTitle', '').trim();
+    var link = validateConvoke(kv('rmLink', ''));
+    if (!title) { err.textContent = 'Dê um nome à sala.'; return; }
+    if (!link.ok) { err.textContent = link.msg; return; }
+    var when = kv('rmDate', '') ? localIso(kv('rmDate', ''), kv('rmTime', '21:00')) : null;
+    act('create_room', { p_id: newId('s'), p_title: title, p_link: link.url, p_starts_at: when }, function () {
+      clearKeep('rm');
+      roomFormOpen = false;
+      render();
+      toast('Sala aberta. Chame a mesa!');
+    }, err);
+  }
+  function submitBet(form) {
+    var id = form.dataset.room, err = form.querySelector('.form-erro');
+    var pick = form.querySelector('select').value;
+    var amount = Number(form.querySelector('input').value);
+    if (!Number.isInteger(amount) || amount < 1) { err.textContent = 'Aposte um número inteiro de moedas.'; return; }
+    if (amount > coins(state.currentId)) { err.textContent = ERRORS.insufficient_coins; return; }
+    act('place_bet', { p_room: id, p_pick: pick, p_amount: amount }, function () {
+      clearKeep('ba-' + id); clearKeep('bp-' + id);
+      toast('Aposta registrada: ' + amount + ' moedas em ' + member(pick).name + '.');
+    }, err);
+  }
+
   /* ----- Competições ----- */
   var draft = null;
+  var formOpen = false;
   function newDraft() {
     var ids = state.members.slice(0, 4).map(function (m) { return m.id; });
     if (ids.indexOf(state.currentId) === -1) ids[0] = state.currentId;
@@ -329,6 +790,10 @@
       winnerIdx: null,
       seats: ids.map(function (id) { return seatDraft(id); })
     };
+  }
+  function newDraftFromRoom(r) {
+    return { requestId: demo ? null : crypto.randomUUID(), bracket: 2, winnerIdx: null, roomId: r.id,
+      seats: r.players.map(function (id) { return seatDraft(id); }) };
   }
   function seatDraft(id) {
     var m = member(id);
@@ -381,7 +846,7 @@
     return '<div class="pilha"><article class="ficha perfurado' + (counted ? ' ficha-ok' : '') + '" id="' + esc(match.id) + '">' +
       '<header class="ficha-cab">' +
         '<span class="ficha-num">Expediente nº ' + pad(match.number) + '</span>' +
-        '<span class="ficha-meta">' + esc(fmtDate(match.createdAt)) + ' · ' + esc(bracketLabel(match.bracket)) + (match.sample ? ' · <em>exemplo</em>' : '') + '</span>' +
+        '<span class="ficha-meta">' + esc(fmtDate(match.createdAt)) + ' · ' + esc(bracketLabel(match.bracket)) + (match.roomId && room(match.roomId) ? ' · Sala “' + esc(room(match.roomId).title) + '”' : '') + (match.sample ? ' · <em>exemplo</em>' : '') + '</span>' +
       '</header>' +
       '<div class="mesa">' +
         '<div class="mesa-lado">' + left.map(function (p, i) { return seatPlayer(match, p, i); }).join('') + '</div>' +
@@ -423,27 +888,33 @@
       }).join('');
       return '<fieldset class="linha-jogador">' +
         '<legend>Jogador ' + (i + 1) + '</legend>' +
-        '<label class="campo"><span>Participante</span><select data-draft="member" data-i="' + i + '">' + memberOpts + '</select></label>' +
+        (draft.roomId
+          ? '<div class="campo"><span>Participante</span><p class="campo-fixo">' + esc((member(s.memberId) || {}).name) + '</p></div>'
+          : '<label class="campo"><span>Participante</span><select data-draft="member" data-i="' + i + '">' + memberOpts + '</select></label>') +
         '<label class="campo"><span>Comandante</span><select data-draft="deck" data-i="' + i + '">' + commanderOptions(s) + '</select></label>' +
         (s.deckId === '__outro'
           ? '<label class="campo"><span>Nome do comandante</span><input type="text" maxlength="80" data-draft="other" data-i="' + i + '" value="' + esc(s.other) + '" placeholder="Ex.: Kenrith, the Returned King"></label>'
           : '') +
         '<label class="campo-radio"><input type="radio" name="winner" aria-label="Jogador ' + (i + 1) + ' venceu" data-draft="winner" data-i="' + i + '"' + (draft.winnerIdx === i ? ' checked' : '') + '> <span>Venceu</span></label>' +
-        (draft.seats.length > 2 ? '<button type="button" class="btn btn-link btn-sm" data-action="seat-remove" data-i="' + i + '" aria-label="Remover jogador ' + (i + 1) + '">Remover</button>' : '') +
+        (draft.seats.length > 2 && !draft.roomId ? '<button type="button" class="btn btn-link btn-sm" data-action="seat-remove" data-i="' + i + '" aria-label="Remover jogador ' + (i + 1) + '">Remover</button>' : '') +
       '</fieldset>';
     }).join('');
     var bracketOpts = D.BRACKETS.map(function (b) {
       return '<option value="' + b.id + '"' + (Number(draft.bracket) === b.id ? ' selected' : '') + '>' + esc(b.label) + '</option>';
     }).join('');
     return '<div class="pilha"><form class="ficha ficha-form perfurado" id="match-form" novalidate>' +
-      '<header class="ficha-cab"><span class="ficha-num">Novo expediente' + (demo ? ' · nº ' + pad(state.nextNumber) : '') + '</span><span class="ficha-meta">Registrado por ' + esc(me().name) + '</span></header>' +
+      '<header class="ficha-cab"><span class="ficha-num">Novo expediente' + (demo ? ' · nº ' + pad(state.nextNumber) : '') + '</span><span class="ficha-meta">' +
+        (draft.roomId && room(draft.roomId) ? 'Resultado da sala “' + esc(room(draft.roomId).title) + '”' : 'Registrado por ' + esc(me().name)) + '</span></header>' +
       '<div class="form-corpo">' +
         '<label class="campo campo-bracket"><span>Bracket da mesa</span><select data-draft="bracket">' + bracketOpts + '</select></label>' +
         rows +
         '<div class="form-acoes">' +
-          (draft.seats.length < Math.min(6, state.members.length) ? '<button type="button" class="btn btn-ghost-dark btn-sm" data-action="seat-add">+ Adicionar jogador</button>' : '') +
+          (draft.seats.length < Math.min(6, state.members.length) && !draft.roomId ? '<button type="button" class="btn btn-ghost-dark btn-sm" data-action="seat-add">+ Adicionar jogador</button>' : '') +
           '<p class="form-erro" id="form-erro" role="alert"></p>' +
-          '<button type="submit" class="btn btn-primary">Protocolar partida</button>' +
+          '<div class="form-botoes">' +
+            '<button type="submit" class="btn btn-primary">Protocolar partida</button>' +
+            '<button type="button" class="btn btn-link btn-sm" data-action="form-cancel">Cancelar</button>' +
+          '</div>' +
         '</div>' +
         '<p class="form-nota">Cada participante confirma com ' + (demo ? 'a própria identidade de teste' : 'sua própria conta') + '. A vitória só conta quando todos confirmarem.</p>' +
       '</div>' +
@@ -465,9 +936,16 @@
         '<h1 class="sec-titulo">Competições</h1>' +
         '<p class="sec-lede">Partidas de Commander. O vencedor é indicado na hora; a vitória só entra na conta quando a mesa inteira assina.</p>' +
       '</header>' +
+      viewSalas() +
       '<div class="comp-grid">' +
         '<section class="comp-form" aria-labelledby="t-novo"><h2 id="t-novo" class="bloco-titulo">Registrar partida</h2>' +
-          (state.members.length >= 2 ? viewForm() : '<p class="vazio">É preciso que outro participante entre no Gabinete para registrar uma partida.</p>') + '</section>' +
+          (state.members.length < 2 ? '<p class="vazio">É preciso que outro participante entre no Gabinete para registrar uma partida.</p>'
+            : formOpen ? viewForm()
+            : '<div class="novo-registro">' +
+                '<p class="novo-registro-titulo">Nenhum expediente aberto</p>' +
+                '<p>Jogaram uma mesa? Abra uma ficha nova para anotar participantes, comandantes, bracket e vencedor.</p>' +
+                '<button type="button" class="btn btn-primary" data-action="form-open">+ Criar registro</button>' +
+              '</div>') + '</section>' +
         '<section class="comp-lista" aria-labelledby="t-mesa">' +
           '<h2 id="t-mesa" class="bloco-titulo">Mesas registradas</h2>' +
           '<div class="filtros" role="group" aria-label="Filtrar partidas">' +
@@ -502,7 +980,7 @@
       if (!ids.includes(state.currentId)) { err.textContent = 'Inclua sua conta entre os participantes.'; return; }
       var matchId = draft.requestId;
       return writeServer('create_match', {
-        p_id: matchId, p_bracket: Number(draft.bracket), p_winner: draft.seats[draft.winnerIdx].memberId,
+        p_id: matchId, p_bracket: Number(draft.bracket), p_winner: draft.seats[draft.winnerIdx].memberId, p_room: draft.roomId || null,
         p_players: players.map(function (p) {
           return {
             memberId: p.memberId, commander: p.commander,
@@ -511,6 +989,7 @@
         })
       }, function () {
         draft = null;
+        formOpen = false;
         matchFilter = 'todas';
         render();
         toast('Partida registrada. Cada jogador precisa confirmar o resultado.');
@@ -520,10 +999,17 @@
     var match = {
       id: uid('p'), number: state.nextNumber++, createdAt: new Date().toISOString(), bracket: Number(draft.bracket),
       registeredBy: state.currentId, players: players, winnerId: draft.seats[draft.winnerIdx].memberId,
-      confirmations: {}, countedAt: null, sample: false
+      confirmations: {}, countedAt: null, sample: false, roomId: draft.roomId || null
     };
+    if (match.roomId) {
+      var sala = room(match.roomId);
+      if (!sala || sala.matchId || (sala.status !== 'aberta' && sala.status !== 'em_jogo')) { err.textContent = ERRORS.room_closed; state.nextNumber--; return; }
+      sala.status = 'encerrada';
+      sala.matchId = match.id;
+    }
     state.matches.push(match);
     draft = null;
+    formOpen = false;
     matchFilter = 'todas';
     save();
     render();
@@ -533,15 +1019,42 @@
   }
 
   /* ----- Comunidade ----- */
+  var memberQuery = '';
+  function normalizar(s) {
+    return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+  }
+  /* Filtra os cartões já desenhados, sem redesenhar a página, para o campo não perder o foco. */
+  function applyMemberFilter() {
+    var q = normalizar(memberQuery), shown = 0;
+    document.querySelectorAll('.membro[data-busca]').forEach(function (el) {
+      var ok = !q || el.dataset.busca.indexOf(q) !== -1;
+      el.hidden = !ok;
+      if (ok) shown++;
+    });
+    var info = document.getElementById('busca-info');
+    if (!info) return;
+    info.textContent = !q ? state.members.length + ' membros no arquivo.'
+      : shown ? shown + (shown === 1 ? ' membro encontrado.' : ' membros encontrados.')
+      : 'Nenhum membro com “' + memberQuery.trim() + '” no arquivo.';
+    info.classList.toggle('busca-vazia', !!q && !shown);
+  }
   function viewComunidade() {
     return '<header class="sec-cab">' +
         '<p class="kicker">Setor 02</p>' +
         '<h1 class="sec-titulo">Comunidade</h1>' +
         '<p class="sec-lede">' + (demo ? 'Avatares de exemplo da demonstração.' : 'Membros do servidor que já entraram no Gabinete.') + '</p>' +
       '</header>' +
+      '<div class="busca" role="search">' +
+        '<label for="member-search" class="busca-rotulo">Consultar o arquivo</label>' +
+        '<div class="busca-campo">' +
+          '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M15.5 15.5 21 21" stroke="currentColor" stroke-width="2.6" stroke-linecap="square"/></svg>' +
+          '<input type="search" id="member-search" placeholder="Buscar membro pelo nome" autocomplete="off" spellcheck="false" value="' + esc(memberQuery) + '">' +
+        '</div>' +
+        '<p class="busca-info" id="busca-info" role="status" aria-live="polite"></p>' +
+      '</div>' +
       '<div class="membros">' + state.members.map(function (m, idx) {
         var s = statsFor(m.id);
-        return '<a class="membro" href="#/perfil/' + esc(m.id) + '">' +
+        return '<a class="membro" data-busca="' + esc(normalizar(m.name + ' ' + (m.handle || ''))) + '" href="#/perfil/' + esc(m.id) + '">' +
           '<div class="membro-banner" style="background:' + bannerCss(m.banner) + '"></div>' +
           '<img class="avatar avatar-md" src="' + esc(m.avatar) + '" alt="">' +
           '<div class="membro-info">' +
@@ -591,6 +1104,7 @@
           '<div><dt>Vitórias confirmadas</dt><dd>' + s.wins + '</dd></div>' +
           '<div><dt>Partidas</dt><dd>' + s.played + '</dd></div>' +
           '<div><dt>Pendências</dt><dd>' + s.pending + '</dd></div>' +
+          '<div class="stat-moedas"><dt>Moedas</dt><dd>' + coins(m.id) + '</dd></div>' +
         '</dl>' +
       '</div>' +
       banners +
@@ -599,11 +1113,28 @@
         '<h2 id="t-vitrine" class="bloco-titulo">Vitrine de mazos</h2>' +
         '<div class="vitrine">' + (decks || '<p class="vazio">Nenhum mazo arquivado.</p>') + '</div>' +
       '</section>' +
+      (own ? viewExtrato(m.id) : '') +
       '<section aria-labelledby="t-conq">' +
         '<h2 id="t-conq" class="bloco-titulo">Conquistas</h2>' +
         '<ul class="conquistas">' + achievements + '</ul>' +
       '</section>' +
     '</article>';
+  }
+
+  function viewExtrato(id) {
+    var rows = state.ledger.filter(function (l) { return l.memberId === id; }).sort(byDate('createdAt', true)).slice(0, 12);
+    return '<section aria-labelledby="t-extrato">' +
+      '<h2 id="t-extrato" class="bloco-titulo">Extrato de moedas</h2>' +
+      '<div class="extrato">' +
+        '<p class="extrato-saldo">Saldo atual: <b>' + coins(id) + '</b> moedas</p>' +
+        (rows.length ? '<table class="extrato-tabela"><thead><tr><th scope="col">Data</th><th scope="col">Movimento</th><th scope="col" class="rank-num">Moedas</th></tr></thead><tbody>' +
+          rows.map(function (l) {
+            var sala = l.ref && room(l.ref);
+            return '<tr><td>' + esc(fmtDate(l.createdAt)) + '</td><td>' + esc(REASONS[l.reason] || l.reason) + (sala ? ' · ' + esc(sala.title) : '') + '</td>' +
+              '<td class="rank-num ' + (l.delta > 0 ? 'credito' : 'debito') + '">' + (l.delta > 0 ? '+' : '−') + Math.abs(l.delta) + '</td></tr>';
+          }).join('') + '</tbody></table>' : '<p class="vazio-papel">Sem movimentos.</p>') +
+      '</div>' +
+    '</section>';
   }
 
   function deckCard(m, d, own) {
@@ -768,7 +1299,7 @@
     return { page: parts[0] || 'inicio', arg: arg };
   }
   function render() {
-    if (!state) { app.innerHTML = viewGate(); return; }
+    if (!state) { app.innerHTML = viewGate(); var c0 = document.getElementById('identity-coins'); if (c0) c0.hidden = true; return; }
     var r = parseRoute();
     var html, nav = r.page;
     if (r.page === 'competicoes') html = viewCompeticoes();
@@ -776,6 +1307,9 @@
     else if (r.page === 'perfil') { html = viewPerfil(r.arg); nav = 'comunidade'; }
     else { html = viewHome(); nav = 'inicio'; }
     app.innerHTML = html;
+    if (r.page === 'comunidade') applyMemberFilter();
+    var chip = document.getElementById('identity-coins');
+    if (chip) { chip.hidden = false; chip.querySelector('b').textContent = coins(state.currentId); }
     document.body.dataset.page = nav;
     document.querySelectorAll('.nav a').forEach(function (a) {
       if (a.dataset.nav === nav) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
@@ -787,7 +1321,8 @@
   window.addEventListener('hashchange', function () {
     var p = parseRoute();
     if (p.page !== 'perfil') bannerPickerOpen = false;
-    if (p.page !== 'competicoes') draft = null;
+    if (p.page !== 'competicoes') { draft = null; formOpen = false; roomFormOpen = false; }
+    if (p.page !== 'inicio') { eventFormOpen = false; agendaDay = null; feedLimit = 12; }
     render();
     if (p.page !== lastPage || p.page === 'perfil') window.scrollTo(0, 0);
     lastPage = p.page;
@@ -832,6 +1367,52 @@
     }
     else if (a === 'as') setIdentity(b.dataset.member);
     else if (a === 'filter') { matchFilter = b.dataset.f; render(); }
+    else if (a === 'agenda-day') { agendaDay = b.dataset.d && b.dataset.d !== agendaDay ? b.dataset.d : null; if (agendaDay) delete keep.evDate; render(); }
+    else if (a === 'agenda-mes') { agendaMonth = new Date(agendaMonth.getFullYear(), agendaMonth.getMonth() + Number(b.dataset.delta), 1); render(); document.querySelector('[data-action="agenda-mes"][data-delta="' + b.dataset.delta + '"]')?.focus(); }
+    else if (a === 'event-open') { eventFormOpen = true; render(); document.querySelector('#event-form input')?.focus(); }
+    else if (a === 'event-cancel') { eventFormOpen = false; clearKeep('ev'); render(); }
+    else if (a === 'event-del') {
+      var ev = state.events.find(function (x) { return x.id === b.dataset.id; });
+      if (ev && window.confirm('Remover “' + ev.title + '” da agenda?')) act('delete_event', { p_id: ev.id }, function () { toast('Evento removido.'); });
+    }
+    else if (a === 'post-del') {
+      if (window.confirm('Apagar este recado do mural?')) act('delete_post', { p_id: b.dataset.id }, function () { toast('Recado apagado.'); });
+    }
+    else if (a === 'feed-more') { feedLimit += 12; render(); }
+    else if (a === 'room-form-open') { roomFormOpen = true; render(); document.querySelector('#room-form input')?.focus(); }
+    else if (a === 'room-form-cancel') { roomFormOpen = false; clearKeep('rm'); render(); }
+    else if (a === 'room-join') act('join_room', { p_id: b.dataset.id }, function () { toast('Você entrou na sala.'); });
+    else if (a === 'room-leave') act('leave_room', { p_id: b.dataset.id }, function () { toast('Você saiu da sala. Apostas envolvendo você foram devolvidas.'); });
+    else if (a === 'room-start') {
+      if (window.confirm('Começar a partida? As apostas desta sala serão fechadas.')) act('start_room', { p_id: b.dataset.id }, function () { toast('Partida começou. Apostas fechadas.'); });
+    }
+    else if (a === 'room-cancel') {
+      if (window.confirm('Cancelar a sala? Todas as apostas serão devolvidas.')) act('cancel_room', { p_id: b.dataset.id }, function () { toast('Sala cancelada e apostas devolvidas.'); });
+    }
+    else if (a === 'bet-withdraw') act('withdraw_bet', { p_room: b.dataset.id }, function () { toast('Aposta retirada. As moedas voltaram ao seu saldo.'); });
+    else if (a === 'room-result') {
+      var rr = room(b.dataset.id);
+      if (rr) {
+        draft = newDraftFromRoom(rr);
+        formOpen = true;
+        render();
+        var mf = document.getElementById('match-form');
+        if (mf) { mf.scrollIntoView({ block: 'start' }); mf.querySelector('select')?.focus(); }
+      }
+    }
+    else if (a === 'goto-match') { e.preventDefault(); matchFilter = 'todas'; render(); document.getElementById(b.dataset.id)?.scrollIntoView({ block: 'start' }); }
+    else if (a === 'form-open') {
+      formOpen = true;
+      render();
+      var f = document.getElementById('match-form');
+      if (f) { f.scrollIntoView({ block: 'nearest' }); f.querySelector('select')?.focus(); }
+    }
+    else if (a === 'form-cancel') {
+      formOpen = false;
+      draft = null;
+      render();
+      document.querySelector('[data-action="form-open"]')?.focus();
+    }
     else if (a === 'seat-add') { var used = draft.seats.map(function (s) { return s.memberId; }); var free = state.members.find(function (m) { return used.indexOf(m.id) === -1; }); draft.seats.push(seatDraft((free || state.members[0]).id)); render(); }
     else if (a === 'seat-remove') { var i = Number(b.dataset.i); draft.seats.splice(i, 1); if (draft.winnerIdx === i) draft.winnerIdx = null; else if (draft.winnerIdx > i) draft.winnerIdx--; render(); }
     else if (a === 'banner-toggle') { bannerPickerOpen = !bannerPickerOpen; render(); }
@@ -854,7 +1435,7 @@
     else if (a === 'ed-typed') { editor.commander = D.offlineCommander(editor.query.trim()); renderEditorKeepSearch(); }
     else if (a === 'reset' && demo) {
       if (window.confirm('Restaurar os dados de exemplo? Suas partidas e mazos da demonstração serão apagados deste navegador.')) {
-        state = D.seed(); draft = null; save(); renderIdentity(); render(); toast('Dados de exemplo restaurados.');
+        state = D.seed(); draft = null; formOpen = false; roomFormOpen = false; eventFormOpen = false; keep = {}; save(); renderIdentity(); render(); toast('Dados de exemplo restaurados.');
       }
     }
   });
@@ -862,6 +1443,7 @@
   document.addEventListener('change', function (e) {
     var t = e.target;
     if (t.id === 'identity') { setIdentity(t.value); return; }
+    if (t.dataset && t.dataset.keep) { keep[t.dataset.keep] = t.value; return; }
     var k = t.dataset && t.dataset.draft;
     if (!k || !draft) return;
     var i = Number(t.dataset.i);
@@ -874,6 +1456,12 @@
   document.addEventListener('input', function (e) {
     var t = e.target;
     if (t.dataset && t.dataset.draft === 'other' && draft) { draft.seats[Number(t.dataset.i)].other = t.value; return; }
+    if (t.id === 'member-search') { memberQuery = t.value; applyMemberFilter(); return; }
+    if (t.dataset && t.dataset.keep) {
+      keep[t.dataset.keep] = t.value;
+      if (t.id === 'post-text') { var pc = document.getElementById('post-count'); if (pc) pc.textContent = t.value.length + '/280'; }
+      return;
+    }
     if (!editor) return;
     if (t.id === 'ed-search') {
       editor.query = t.value;
@@ -893,6 +1481,10 @@
     if (!state) return;
     if (e.target.id === 'match-form') { e.preventDefault(); submitMatch(); }
     else if (e.target.id === 'deck-form') { e.preventDefault(); saveEditor(); }
+    else if (e.target.id === 'event-form') { e.preventDefault(); submitEvent(); }
+    else if (e.target.id === 'post-form') { e.preventDefault(); submitPost(); }
+    else if (e.target.id === 'room-form') { e.preventDefault(); submitRoom(); }
+    else if (e.target.classList.contains('aposta-form')) { e.preventDefault(); submitBet(e.target); }
   });
 
   document.getElementById('deck-dialog').addEventListener('close', function () { editor = null; });
@@ -913,7 +1505,7 @@
       useServerState(snapshot);
     }).catch(showGate);
     window.addEventListener('focus', function () {
-      if (state && !writeBusy && !draft && !editor) {
+      if (state && !writeBusy && !draft && !editor && !eventFormOpen && !roomFormOpen && !keep.postText) {
         refreshServer().catch(function (error) {
           if (error.message === 'membership_required' || error.code === 'PGRST301') showGate(error);
         });

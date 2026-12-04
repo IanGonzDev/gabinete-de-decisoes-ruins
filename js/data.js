@@ -78,7 +78,8 @@
     { id: 2, label: 'Bracket 2 · Essencial' },
     { id: 3, label: 'Bracket 3 · Aprimorado' },
     { id: 4, label: 'Bracket 4 · Otimizado' },
-    { id: 5, label: 'Bracket 5 · cEDH' }
+    { id: 5, label: 'Bracket 5 · cEDH' },
+    { id: 6, label: 'Kindred' }
   ];
 
   function deck(id, name, commanderName) {
@@ -118,11 +119,44 @@
         winnerId: 'm5', confirmations: { m5: true, m2: true }, countedAt: null }
     ];
 
-    return { version: 1, currentId: 'm1', nextNumber: 3, members: members, matches: matches };
+    var extra = seedComunidade(new Date());
+    var state = { version: 1, currentId: 'm1', nextNumber: 3, members: members, matches: matches,
+      events: extra.events, posts: extra.posts, rooms: extra.rooms, ledger: extra.ledger };
+    members.forEach(function (m) { state.ledger.unshift({ memberId: m.id, delta: 100, reason: 'abertura', ref: null, createdAt: '2026-11-20T12:00:00' }); });
+    state.ledger.push({ memberId: 'm1', delta: 10, reason: 'vitoria', ref: 'p1', createdAt: '2026-11-29T10:02:00' });
+    return state;
+  }
+
+  /* Agenda, recados, uma sala aberta e apostas de exemplo, com datas relativas a hoje. */
+  function seedComunidade(now) {
+    function at(days, h, min) {
+      var d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days, h, min || 0);
+      return d.toISOString();
+    }
+    var events = [
+      { id: 'e1', title: 'Noite de Commander no Convoke', description: 'Mesas de bracket 2 e 3. Tragam o café.', startsAt: at(2, 20, 30), createdBy: 'm1', createdAt: at(-1, 15) },
+      { id: 'e2', title: 'Torneio relâmpago Kindred', description: 'Só tribais. Elfos serão olhados com desconfiança.', startsAt: at(9, 19), createdBy: 'm4', createdAt: at(-2, 11) },
+      { id: 'e3', title: 'Revisão do regulamento interno', description: 'Leitura em três vias do que é uma decisão ruim.', startsAt: at(-3, 21), createdBy: 'm2', createdAt: at(-6, 9) }
+    ];
+    var posts = [
+      { id: 'r1', authorId: 'm3', text: 'Alguém empresta um Sol Ring? Prometo devolver em três vias.', createdAt: at(0, 9, 12) },
+      { id: 'r2', authorId: 'm5', text: 'Faltam duas assinaturas no expediente nº 0002. Sei quem são.', createdAt: at(-1, 22, 40) }
+    ];
+    var rooms = [
+      { id: 's1', title: 'Mesa de sexta · bracket 3', link: 'https://convoke.games/', startsAt: at(1, 21),
+        status: 'aberta', createdBy: 'm2', createdAt: at(0, 8), matchId: null, settledAt: null,
+        players: ['m2', 'm3', 'm6'], bets: [{ memberId: 'm3', pickId: 'm2', amount: 15 }, { memberId: 'm6', pickId: 'm6', amount: 10 }] }
+    ];
+    var ledger = [
+      { memberId: 'm3', delta: -15, reason: 'aposta', ref: 's1', createdAt: at(0, 8, 30) },
+      { memberId: 'm6', delta: -10, reason: 'aposta', ref: 's1', createdAt: at(0, 8, 45) }
+    ];
+    return { events: events, posts: posts, rooms: rooms, ledger: ledger };
   }
 
   window.GabineteData = {
     seed: seed,
+    seedComunidade: seedComunidade,
     BANNERS: BANNERS,
     BRACKETS: BRACKETS,
     OFFLINE_COMMANDERS: OFFLINE_COMMANDERS,
