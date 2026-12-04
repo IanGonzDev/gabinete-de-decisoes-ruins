@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gabinete de Decisões Ruins</title>
+  <meta name="description" content="Gabinete de Decisões Ruins: mesa de Commander, confirmações e perfis para membros da comunidade.">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://cards.scryfall.io https://cdn.discordapp.com; connect-src 'self' https://*.supabase.co https://api.scryfall.com; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <link rel="icon" href="assets/burocrata-estrellado.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Archivo:wght@400;600;800&family=Courier+Prime:wght@400;700&family=Special+Elite&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+  <a class="pular" href="#app">Pular para o conteúdo</a>
+  <div class="faixa-demo" role="note" hidden>
+    <strong>Demonstração local</strong> · dados fictícios e identidades de teste
+  </div>
+  <header class="topo">
+    <a class="marca" href="#/" aria-label="Gabinete de Decisões Ruins, início">
+      <img src="assets/burocrata-estrellado.png" alt="" width="40" height="40">
+      <span>Gabinete<small>de Decisões Ruins</small></span>
+    </a>
+    <nav class="nav" aria-label="Principal" hidden>
+      <a href="#/" data-nav="inicio">Início</a>
+      <a href="#/competicoes" data-nav="competicoes">Competições</a>
+      <a href="#/comunidade" data-nav="comunidade">Comunidade</a>
+    </nav>
+    <div class="identidade" hidden>
+      <img id="identity-avatar" class="avatar avatar-xs" alt="">
+      <label for="identity" id="identity-test" hidden>
+        <span class="identidade-rotulo">Identidade de teste <em>não é login</em></span>
+        <select id="identity"></select>
+      </label>
+      <span id="identity-name"></span>
+      <button type="button" class="btn btn-link btn-sm" data-action="refresh" hidden>Atualizar</button>
+      <button type="button" class="btn btn-link btn-sm" data-action="logout" hidden>Sair</button>
+    </div>
+  </header>
+
+  <main id="app" tabindex="-1"></main>
+
+  <footer class="rodape">
+    <p><span id="storage-note"></span> <button type="button" class="btn btn-link btn-sm" data-action="reset" hidden>Restaurar dados de exemplo</button></p>
+    <p>Arte de comandantes buscada no <a href="https://scryfall.com" target="_blank" rel="noopener noreferrer">Scryfall</a> quando disponível. Gabinete de Decisões Ruins.</p>
+  </footer>
+
+  <dialog id="deck-dialog" aria-label="Editor de mazo"></dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="js/data.js"></script>
+  <script src="js/app-config.js"></script>
+  <script src="js/backend.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
