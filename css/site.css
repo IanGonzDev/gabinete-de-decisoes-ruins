@@ -96,6 +96,17 @@ main { padding: 32px var(--gutter) 64px; max-width: 1280px; margin: 0 auto; outl
 .btn-link { background: none; border: none; color: inherit; text-decoration: underline; text-underline-offset: 3px; padding: 4px 2px; font-weight: 600; }
 .btn-link:hover { color: var(--rojo); }
 .btn-perigo { color: var(--rojo-escuro); }
+.btn-atualizar {
+  padding: 8px 14px; font-size: 14px; text-transform: uppercase; letter-spacing: .06em;
+  background: var(--rojo); color: var(--papel); border-color: var(--papel);
+  box-shadow: 3px 3px 0 var(--papel);
+}
+.btn-atualizar:hover { background: var(--papel); color: var(--rojo); }
+.btn-atualizar:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--papel); }
+.btn-atualizar:focus-visible { outline: 3px solid var(--rojo); outline-offset: 3px; }
+.btn-atualizar.carregando { cursor: progress; opacity: .8; }
+.btn-atualizar.carregando .icone-atualizar { animation: girar .8s linear infinite; }
+@keyframes girar { to { transform: rotate(360deg); } }
 
 .avatar { border-radius: 50%; object-fit: cover; background: var(--tinta-3); flex: none; }
 .avatar-xs { width: 32px; height: 32px; }

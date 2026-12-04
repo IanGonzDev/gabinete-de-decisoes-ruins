@@ -812,12 +812,17 @@
     }
     if (!state) return;
     if (a === 'refresh') {
-      if (writeBusy) return;
+      if (writeBusy || b.classList.contains('carregando')) return;
+      b.classList.add('carregando');
+      b.setAttribute('aria-busy', 'true');
       refreshServer().then(function (ok) {
         if (ok) toast('Dados atualizados.');
       }).catch(function (error) {
         if (error.message === 'membership_required' || error.code === 'PGRST301') showGate(error);
         else toast('Não foi possível atualizar os dados.');
+      }).finally(function () {
+        b.classList.remove('carregando');
+        b.removeAttribute('aria-busy');
       });
       return;
     }
