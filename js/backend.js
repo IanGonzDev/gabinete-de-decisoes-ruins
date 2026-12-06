@@ -41,8 +41,7 @@
     redirect.hash = "";
     const { error } = await api.auth.signInWithOAuth({
       provider: "discord",
-      // prompt=none: quem já autorizou o Gabinete no Discord não vê a tela de autorização de novo.
-      options: { redirectTo: redirect.href, scopes: "identify guilds.members.read", queryParams: { prompt: "none" } }
+      options: { redirectTo: redirect.href, scopes: "identify guilds.members.read" }
     });
     if (error) throw error;
   }
