@@ -837,3 +837,86 @@ body::after {
   .moedas-rotulo { display: none; }
   .extrato { padding: 12px; }
 }
+
+/* ---------- Perfil no topo + popup (estilo cartão do Discord) ---------- */
+.perfil-btn {
+  display: flex; align-items: center; gap: 10px; cursor: pointer;
+  background: var(--tinta-2); color: var(--papel);
+  border: 2px solid var(--tinta-3); border-radius: 99px;
+  padding: 4px 12px 4px 4px; text-align: left;
+  transition: border-color .15s, background .15s;
+}
+.perfil-btn:hover, .perfil-btn[aria-expanded="true"] { border-color: var(--rojo); background: var(--tinta-3); }
+.perfil-btn .avatar { width: 40px; height: 40px; border: 2px solid var(--rojo); }
+.perfil-btn-txt { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
+#identity-name { font-weight: 800; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 160px; }
+.perfil-btn .moedas-chip { border: 0; padding: 0; font-size: 12px; color: var(--cinza-claro); gap: 4px; }
+.perfil-btn .moedas-chip .moeda { width: 12px; height: 12px; }
+.perfil-btn-seta { font-size: 12px; color: var(--rojo); transition: transform .15s; }
+.perfil-btn[aria-expanded="true"] .perfil-btn-seta { transform: rotate(180deg); }
+
+.perfil-pop {
+  position: fixed; z-index: 40; top: 72px; right: var(--gutter);
+  width: 340px; max-width: calc(100vw - 24px); max-height: calc(100vh - 90px); overflow: auto;
+  background: var(--tinta-2); color: var(--papel);
+  border: 1px solid var(--tinta-3); border-radius: 10px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, .7), 6px 6px 0 var(--rojo);
+}
+.pop-banner { height: 96px; background-size: cover !important; background-position: center !important; border-radius: 10px 10px 0 0; }
+.pop-fechar {
+  position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; border-radius: 50%;
+  border: 0; background: rgba(1, 1, 1, .7); color: var(--papel); font-size: 20px; line-height: 1; cursor: pointer;
+}
+.pop-fechar:hover { background: var(--rojo); }
+.pop-avatar { position: absolute; top: 48px; left: 16px; width: 88px; height: 88px; border: 6px solid var(--tinta-2); }
+.pop-corpo { padding: 46px 16px 16px; }
+.pop-rotulo { margin: 0; font-family: var(--f-maquina); font-size: 12px; text-transform: uppercase; letter-spacing: .12em; color: var(--rojo); }
+.pop-nome { margin: 2px 0 6px; font-family: var(--f-titulo); font-size: 24px; text-transform: uppercase; line-height: 1.05; overflow-wrap: anywhere; }
+.pop-moedas { margin: 0 0 12px; display: flex; align-items: center; gap: 6px; font-size: 15px; }
+.pop-moedas b { font-family: var(--f-titulo); font-weight: 400; font-size: 20px; }
+.pop-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 0 0 14px; }
+.pop-stats div { background: var(--tinta); border: 1px solid var(--tinta-3); border-radius: 6px; padding: 8px; text-align: center; }
+.pop-stats dt { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--cinza-claro); }
+.pop-stats dd { margin: 0; font-family: var(--f-titulo); font-size: 24px; }
+.pop-stats .pop-alerta { border-color: var(--rojo); }
+.pop-stats .pop-alerta dd { color: var(--rojo); }
+.pop-sub { margin: 0 0 8px; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .1em; color: var(--cinza-claro); }
+.pop-mazos { list-style: none; margin: 0 0 14px; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pop-mazos a { display: block; text-decoration: none; border-radius: 6px; overflow: hidden; background: var(--tinta); border: 1px solid var(--tinta-3); }
+.pop-mazos a:hover { border-color: var(--rojo); }
+.pop-mazos img, .pop-mazos .cmd-vazio { width: 100%; height: 64px; object-fit: cover; object-position: 50% 20%; }
+.pop-mazos span:last-child { display: block; padding: 4px 8px; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pop-vazio { color: var(--cinza-claro); font-style: italic; font-size: 14px; margin: 0 0 14px; }
+.pop-acoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.pop-acoes .btn { flex: 1; justify-content: center; text-align: center; }
+.pop-acoes .btn-ghost-dark { color: var(--papel); border-color: var(--papel); }
+
+/* ---------- Redes sociais (Início) ---------- */
+.redes { margin: 28px 0; display: flex; align-items: center; gap: 16px 24px; flex-wrap: wrap; }
+.redes-titulo { font-family: var(--f-titulo); font-size: 18px; text-transform: uppercase; margin: 0; }
+.redes-lista { list-style: none; margin: 0; padding: 0; display: flex; gap: 12px; flex-wrap: wrap; flex: 1; }
+.redes-lista li { flex: 1 1 200px; }
+.rede {
+  display: flex; align-items: center; gap: 12px; text-decoration: none;
+  padding: 10px 14px; border: 2px solid var(--tinta-3); border-radius: 8px; background: var(--tinta-2);
+  transition: border-color .15s, transform .15s;
+}
+.rede:hover { transform: translateY(-2px); }
+.rede span:not(.rede-seta) { display: flex; flex-direction: column; line-height: 1.2; }
+.rede small { color: var(--cinza-claro); font-size: 13px; }
+.rede-seta { margin-left: auto; color: var(--cinza-claro); }
+.rede-twitch svg { color: #a970ff; } .rede-twitch:hover { border-color: #a970ff; }
+.rede-instagram svg { color: #ff4f8b; } .rede-instagram:hover { border-color: #ff4f8b; }
+.rede-youtube svg { color: #ff2a2a; } .rede-youtube:hover { border-color: #ff2a2a; }
+
+/* ---------- Partida anulada ---------- */
+.stamp-nulo { color: var(--cinza); font-size: 18px; text-decoration: line-through; }
+.ficha-anulada { opacity: .78; }
+.ficha-anular { margin-top: 8px; }
+
+@media (max-width: 640px) {
+  #identity-name { max-width: 110px; }
+  .perfil-btn-seta { display: none; }
+  .perfil-pop { top: 12px; right: 12px; left: 12px; width: auto; max-width: none; }
+  .redes-lista li { flex-basis: 100%; }
+}

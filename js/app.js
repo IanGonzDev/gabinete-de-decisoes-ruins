@@ -179,6 +179,10 @@
     return match.players.filter(function (p) { return match.confirmations[p.memberId]; }).length;
   }
   function isCounted(match) { return !!match.countedAt; }
+  function isCancelled(match) { return !!match.cancelledAt; }
+  function isPending(match) { return !match.countedAt && !match.cancelledAt; }
+  var CANCEL_WAIT_MS = 24 * 3600 * 1000;
+  function cancelOpensAt(match) { return Date.parse(match.createdAt) + CANCEL_WAIT_MS; }
 
   /* Confirma uma única vez por participante. A vitória é contabilizada uma única vez,
      quando o último participante confirma (countedAt é gravado e nunca reescrito). */
@@ -193,7 +197,7 @@
     var match = state.matches.find(function (m) { return m.id === matchId; });
     if (!match) return;
     if (!match.players.some(function (p) { return p.memberId === memberId; })) return;
-    if (match.confirmations[memberId]) return;
+    if (match.confirmations[memberId] || isCancelled(match)) return;
     match.confirmations[memberId] = true;
     if (!match.countedAt && confirmedCount(match) === match.players.length) {
       match.countedAt = new Date().toISOString();
@@ -224,7 +228,10 @@
     bet_exists: 'Você já apostou nesta sala.',
     not_in_room: 'Só quem está na sala pode apostar, e só em jogadores da sala.',
     cannot_leave: 'Não é possível sair desta sala agora.',
-    room_not_owned: 'Só quem abriu a sala pode fazer isso.'
+    room_not_owned: 'Só quem abriu a sala pode fazer isso.',
+    match_closed: 'Esta partida já foi homologada ou anulada.',
+    must_confirm_first: 'Só quem já confirmou o resultado pode anular a partida.',
+    cancel_too_soon: 'A partida só pode ser anulada 24 horas depois do registro.'
   };
   function fail(code) { throw new Error(code); }
   function nowIso() { return new Date().toISOString(); }
@@ -306,6 +313,20 @@
       if (!(a.p_amount >= 1) || a.p_amount > coins(cur)) fail('insufficient_coins');
       r.bets.push({ memberId: cur, pickId: a.p_pick, amount: a.p_amount });
       ledgerAdd(cur, -a.p_amount, 'aposta', r.id);
+    } else if (name === 'cancel_match') {
+      var mt = state.matches.find(function (x) { return x.id === a.p_id; });
+      if (!mt || !isPending(mt)) fail('match_closed');
+      if (!mt.confirmations[cur]) fail('must_confirm_first');
+      if (Date.now() < cancelOpensAt(mt)) fail('cancel_too_soon');
+      mt.cancelledAt = nowIso();
+      mt.cancelledBy = cur;
+      var sr = mt.roomId && room(mt.roomId);
+      if (sr) {
+        sr.bets.forEach(function (b) { if (mt.confirmations[b.memberId]) ledgerAdd(b.memberId, b.amount, 'aposta_devolvida', sr.id); });
+        sr.bets = [];
+        sr.status = 'cancelada';
+        if (!sr.settledAt) sr.settledAt = nowIso();
+      }
     } else if (name === 'withdraw_bet') {
       r = room(a.p_room);
       if (!r || r.status !== 'aberta') fail('bets_closed');
@@ -333,7 +354,7 @@
     state.matches.forEach(function (m) {
       if (!m.players.some(function (p) { return p.memberId === id; })) return;
       if (isCounted(m)) played++;
-      if (m.confirmations[id]) signed++; else pending++;
+      if (m.confirmations[id]) signed++; else if (!isCancelled(m)) pending++;
       if (isCounted(m) && m.winnerId === id) wins++;
     });
     var mem = member(id);
@@ -365,13 +386,10 @@
     document.getElementById('identity-test').hidden = !demo;
     document.querySelector('[data-action="refresh"]').hidden = demo || !state;
     document.querySelector('[data-action="logout"]').hidden = demo || !state;
-    document.getElementById('identity-name').hidden = demo || !state;
-    if (!state) return;
-    if (!demo) {
-      document.getElementById('identity-name').textContent = me().name;
-      document.getElementById('identity-avatar').src = me().avatar;
-      return;
-    }
+    if (!state) { closePop(); return; }
+    document.getElementById('identity-name').textContent = me().name;
+    document.getElementById('identity-avatar').src = me().avatar;
+    if (!demo) return;
     var sel = document.getElementById('identity');
     sel.innerHTML = state.members.map(function (m) {
       return '<option value="' + esc(m.id) + '"' + (m.id === state.currentId ? ' selected' : '') + '>' + esc(m.name) + '</option>';
@@ -408,7 +426,7 @@
   /* Clipe de papel. */
   var CLIPE = '<svg viewBox="0 0 24 64" xmlns="http://www.w3.org/2000/svg"><path d="M8 20 V48 a6 6 0 0 0 12 0 V12 a9 9 0 0 0 -18 0 V52" fill="none" stroke="#c9c3bb" stroke-width="2.6" stroke-linecap="round"/></svg>';
   function viewHome() {
-    var pending = state.matches.filter(function (m) { return !isCounted(m); }).length;
+    var pending = state.matches.filter(isPending).length;
     var done = state.matches.length - pending;
     var mine = statsFor(state.currentId).pending;
     return viewAgenda() +
@@ -431,6 +449,7 @@
           '<figcaption class="cartaz-rodape"><span class="cartaz-docs" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="cartaz-lema">“Assine em três vias.”</span></figcaption>' +
         '</figure>' +
       '</section>' +
+      viewRedes() +
       '<section class="ordem" aria-label="Ordem do dia">' +
         '<div class="ordem-item"><strong>' + done + '</strong><span>partidas homologadas</span></div>' +
         '<div class="ordem-item"><strong>' + pending + '</strong><span>aguardando assinaturas</span></div>' +
@@ -457,6 +476,75 @@
         '<p>O Gabinete será privado para a comunidade. Nesta versão local, a entrada com Discord e a verificação de membros <strong>ainda não existem</strong>: todos os dados são fictícios e a identidade é escolhida no seletor de teste.</p>' +
         '<button class="btn btn-ghost" type="button" disabled aria-disabled="true">Entrar com Discord · em breve</button>' +
       '</section>' : '');
+  }
+
+  var REDES = [
+    { id: 'twitch', nome: 'Twitch', desc: 'Partidas ao vivo', url: 'https://www.twitch.tv/gabinetededecisoesruins',
+      icone: '<path d="M5 3h15v10l-5 5h-4l-3 3H6v-3H3V6zm2 2v10h3v2l2-2h3l3-3V5zm5 2h2v5h-2zm4 0h2v5h-2z" fill="currentColor"/>' },
+    { id: 'instagram', nome: 'Instagram', desc: 'Bastidores e avisos', url: 'https://www.instagram.com/gabinetededecisoesruins/',
+      icone: '<rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="17.3" cy="6.7" r="1.3" fill="currentColor"/>' },
+    { id: 'youtube', nome: 'YouTube', desc: 'Vídeos e gameplays', url: 'https://www.youtube.com/@Gabinetededecisoesruins',
+      icone: '<rect x="2" y="5" width="20" height="14" rx="4" fill="currentColor"/><path d="M10 9v6l5-3z" fill="#010101"/>' }
+  ];
+  function viewRedes() {
+    return '<section class="redes" aria-labelledby="t-redes">' +
+      '<h2 id="t-redes" class="redes-titulo">Siga o Gabinete</h2>' +
+      '<ul class="redes-lista">' + REDES.map(function (r) {
+        return '<li><a class="rede rede-' + r.id + '" href="' + r.url + '" target="_blank" rel="noopener noreferrer">' +
+          '<svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true">' + r.icone + '</svg>' +
+          '<span><b>' + r.nome + '</b><small>' + r.desc + '</small></span><span class="rede-seta" aria-hidden="true">↗</span></a></li>';
+      }).join('') + '</ul>' +
+    '</section>';
+  }
+
+  /* ---------- Popup do perfil (cabeçalho) ---------- */
+  var popOpen = false;
+  function popHtml() {
+    var m = me(), s = statsFor(m.id);
+    var decks = m.decks.slice(0, 4).map(function (d) {
+      var img = safeImage(d.image);
+      return '<li><a href="#/perfil/' + esc(m.id) + '" title="' + esc(d.name + ' · ' + d.commander) + '">' +
+        (img ? '<img src="' + esc(img) + '" alt="" loading="lazy">' : '<span class="cmd-vazio">?</span>') +
+        '<span>' + esc(d.name) + '</span></a></li>';
+    }).join('');
+    return '<div class="pop-banner" style="background:' + bannerCss(m.banner) + '"></div>' +
+      '<button type="button" class="pop-fechar" data-action="pop-close" aria-label="Fechar">×</button>' +
+      '<img class="avatar pop-avatar" src="' + esc(m.avatar) + '" alt="">' +
+      '<div class="pop-corpo">' +
+        '<p class="pop-rotulo">Dossiê nº ' + pad(state.members.indexOf(m) + 1) + '</p>' +
+        '<p class="pop-nome">' + esc(m.name) + '</p>' +
+        '<p class="pop-moedas"><span class="moeda" aria-hidden="true"></span><b>' + coins(m.id) + '</b> moedas</p>' +
+        '<dl class="pop-stats">' +
+          '<div><dt>Vitórias</dt><dd>' + s.wins + '</dd></div>' +
+          '<div><dt>Partidas</dt><dd>' + s.played + '</dd></div>' +
+          '<div' + (s.pending ? ' class="pop-alerta"' : '') + '><dt>Pendências</dt><dd>' + s.pending + '</dd></div>' +
+        '</dl>' +
+        '<p class="pop-sub">Mazos (' + m.decks.length + ')</p>' +
+        (decks ? '<ul class="pop-mazos">' + decks + '</ul>' : '<p class="pop-vazio">Nenhum mazo na vitrine ainda.</p>') +
+        '<div class="pop-acoes">' +
+          '<a class="btn btn-primary btn-sm" href="#/perfil/' + esc(m.id) + '">Ver perfil completo</a>' +
+          (s.pending ? '<a class="btn btn-ghost-dark btn-sm" href="#/competicoes" data-action="pop-pendencias">Assinar pendências</a>' : '') +
+        '</div>' +
+      '</div>';
+  }
+  function togglePop() { if (popOpen) closePop(true); else openPop(); }
+  function openPop() {
+    if (!state) return;
+    var pop = document.getElementById('perfil-pop');
+    pop.innerHTML = popHtml();
+    pop.hidden = false;
+    popOpen = true;
+    document.querySelector('.perfil-btn').setAttribute('aria-expanded', 'true');
+    pop.querySelector('.pop-fechar').focus();
+  }
+  function closePop(focusBack) {
+    var pop = document.getElementById('perfil-pop');
+    if (!pop || !popOpen) return;
+    pop.hidden = true;
+    popOpen = false;
+    var btn = document.querySelector('.perfil-btn');
+    btn.setAttribute('aria-expanded', 'false');
+    if (focusBack) btn.focus();
   }
 
   /* Classificação: vitórias homologadas; empate desfeito por aproveitamento e depois por partidas. */
@@ -607,6 +695,7 @@
     var items = state.posts.map(function (p) { return { t: p.createdAt, post: p }; });
     state.matches.forEach(function (m) {
       items.push({ t: m.createdAt, icon: '✎', html: nomeLink(m.registeredBy) + ' registrou o expediente nº ' + pad(m.number) + '.' });
+      if (m.cancelledAt) items.push({ t: m.cancelledAt, icon: '✕', html: nomeLink(m.cancelledBy) + ' anulou o expediente nº ' + pad(m.number) + '.' });
       if (m.countedAt) items.push({ t: m.countedAt, icon: '♛', html: 'Vitória de ' + nomeLink(m.winnerId) + ' homologada no expediente nº ' + pad(m.number) + '. +' + WIN_BONUS + ' moedas.' });
     });
     state.events.forEach(function (e) {
@@ -812,7 +901,7 @@
       ? '<span class="pill pill-ok">✓ Confirmou</span>'
       : '<span class="pill pill-wait">Pendente</span>';
     var action = '';
-    if (!confirmed && (isMe || demo)) {
+    if (!confirmed && !isCancelled(match) && (isMe || demo)) {
       action = isMe
         ? '<button class="btn btn-primary btn-sm" data-action="confirm" data-match="' + esc(match.id) + '" data-member="' + esc(p.memberId) + '">Confirmar resultado</button>'
         : '<button class="btn btn-link btn-sm" data-action="as" data-member="' + esc(p.memberId) + '" title="Troca a identidade de teste (não é login)">Testar como ' + esc(m.name.split(' ')[0]) + '</button>';
@@ -843,7 +932,16 @@
     var missing = match.players.filter(function (p) { return !match.confirmations[p.memberId]; })
       .map(function (p) { return (member(p.memberId) || {}).name; });
     var reg = member(match.registeredBy);
-    return '<div class="pilha"><article class="ficha perfurado' + (counted ? ' ficha-ok' : '') + '" id="' + esc(match.id) + '">' +
+    var cancelled = isCancelled(match);
+    var anular = '';
+    if (isPending(match) && match.confirmations[state.currentId]) {
+      var abre = cancelOpensAt(match);
+      anular = Date.now() >= abre
+        ? '<button type="button" class="btn btn-link btn-sm btn-perigo" data-action="match-cancel" data-id="' + esc(match.id) + '">Anular partida</button>'
+        : '<span class="ficha-reg">Se faltar assinatura, você poderá anular a partida a partir de ' + esc(fmtDate(new Date(abre).toISOString())) + '.</span>';
+    }
+    var quem = member(match.cancelledBy);
+    return '<div class="pilha"><article class="ficha perfurado' + (counted ? ' ficha-ok' : '') + (cancelled ? ' ficha-anulada' : '') + '" id="' + esc(match.id) + '">' +
       '<header class="ficha-cab">' +
         '<span class="ficha-num">Expediente nº ' + pad(match.number) + '</span>' +
         '<span class="ficha-meta">' + esc(fmtDate(match.createdAt)) + ' · ' + esc(bracketLabel(match.bracket)) + (match.roomId && room(match.roomId) ? ' · Sala “' + esc(room(match.roomId).title) + '”' : '') + (match.sample ? ' · <em>exemplo</em>' : '') + '</span>' +
@@ -859,12 +957,18 @@
       '</div>' +
       '<footer class="ficha-pe">' +
         '<div class="ficha-resumo">' +
-          (counted
+          (cancelled
+            ? '<p><strong>Partida anulada</strong> por ' + esc(quem ? quem.name : '—') + ' em ' + esc(fmtDate(match.cancelledAt)) + '. Não conta para ninguém.' +
+                (match.roomId ? ' As apostas de quem assinou foram devolvidas; quem não assinou perdeu a aposta.' : '') + '</p>'
+            : counted
             ? '<p><strong>Resultado homologado.</strong> Vitória de ' + esc(winner ? winner.name : '?') + ' contabilizada em ' + esc(fmtDate(match.countedAt)) + '.</p>'
             : '<p><strong>Vencedor indicado: ' + esc(winner ? winner.name : '?') + '.</strong> A vitória ainda não conta. Faltam: ' + esc(missing.join(', ')) + '.</p>') +
           '<p class="ficha-reg">Registrado por ' + esc(reg ? reg.name : '—') + '</p>' +
+          (anular ? '<div class="ficha-anular">' + anular + '</div>' : '') +
         '</div>' +
-        (counted
+        (cancelled
+          ? '<span class="stamp stamp-nulo">Anulada</span>'
+          : counted
           ? '<span class="stamp stamp-ok">Homologada</span>'
           : '<span class="stamp stamp-wait">Aguardando ' + n + '/' + total + '</span>') +
       '</footer>' +
@@ -924,10 +1028,11 @@
   var matchFilter = 'todas';
   function viewCompeticoes() {
     var list = state.matches.slice().sort(function (a, b) { return b.number - a.number; });
-    var pend = list.filter(function (m) { return !isCounted(m); });
+    var pend = list.filter(isPending);
     var done = list.filter(isCounted);
     var mine = pend.filter(function (m) { return m.players.some(function (p) { return p.memberId === state.currentId && !m.confirmations[p.memberId]; }); });
-    var shown = matchFilter === 'pendentes' ? pend : matchFilter === 'homologadas' ? done : matchFilter === 'minhas' ? mine : list;
+    var nulas = list.filter(isCancelled);
+    var shown = matchFilter === 'pendentes' ? pend : matchFilter === 'homologadas' ? done : matchFilter === 'minhas' ? mine : matchFilter === 'anuladas' ? nulas : list;
     function tab(id, label, n) {
       return '<button type="button" class="filtro' + (matchFilter === id ? ' ativo' : '') + '" data-action="filter" data-f="' + id + '" aria-pressed="' + (matchFilter === id) + '">' + label + ' <span>' + n + '</span></button>';
     }
@@ -949,7 +1054,7 @@
         '<section class="comp-lista" aria-labelledby="t-mesa">' +
           '<h2 id="t-mesa" class="bloco-titulo">Mesas registradas</h2>' +
           '<div class="filtros" role="group" aria-label="Filtrar partidas">' +
-            tab('todas', 'Todas', list.length) + tab('pendentes', 'Aguardando', pend.length) + tab('minhas', 'Minhas pendências', mine.length) + tab('homologadas', 'Homologadas', done.length) +
+            tab('todas', 'Todas', list.length) + tab('pendentes', 'Aguardando', pend.length) + tab('minhas', 'Minhas pendências', mine.length) + tab('homologadas', 'Homologadas', done.length) + (nulas.length ? tab('anuladas', 'Anuladas', nulas.length) : '') +
           '</div>' +
           (shown.length ? shown.map(matchCard).join('') : '<p class="vazio">Nenhum expediente nesta gaveta.</p>') +
         '</section>' +
@@ -1308,6 +1413,7 @@
     else { html = viewHome(); nav = 'inicio'; }
     app.innerHTML = html;
     if (r.page === 'comunidade') applyMemberFilter();
+    if (popOpen) document.getElementById('perfil-pop').innerHTML = popHtml();
     var chip = document.getElementById('identity-coins');
     if (chip) { chip.hidden = false; chip.querySelector('b').textContent = coins(state.currentId); }
     document.body.dataset.page = nav;
@@ -1318,9 +1424,19 @@
     document.title = r.page === 'perfil' && member(r.arg) ? member(r.arg).name + ' · Gabinete' : (titles[nav] || titles.inicio);
   }
   var lastPage = null;
+  var pendingJump = false;
+  /* Fecha o popup ao clicar fora dele ou com Esc. */
+  document.addEventListener('mousedown', function (e) {
+    if (popOpen && !e.target.closest('#perfil-pop') && !e.target.closest('.perfil-btn')) closePop(false);
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && popOpen) closePop(true);
+  });
   window.addEventListener('hashchange', function () {
     var p = parseRoute();
     if (p.page !== 'perfil') bannerPickerOpen = false;
+    closePop(false);
+    if (p.page === 'competicoes' && pendingJump) { matchFilter = 'minhas'; pendingJump = false; }
     if (p.page !== 'competicoes') { draft = null; formOpen = false; roomFormOpen = false; }
     if (p.page !== 'inicio') { eventFormOpen = false; agendaDay = null; feedLimit = 12; }
     render();
@@ -1400,6 +1516,16 @@
         if (mf) { mf.scrollIntoView({ block: 'start' }); mf.querySelector('select')?.focus(); }
       }
     }
+    else if (a === 'match-cancel') {
+      var cm = state.matches.find(function (x) { return x.id === b.dataset.id; });
+      if (cm && window.confirm('Anular o expediente nº ' + pad(cm.number) + '?\n\nA partida deixa de valer para todos.' +
+        (cm.roomId ? ' Quem já assinou recebe a aposta de volta; quem não assinou perde o que apostou.' : '') + ' Isso não pode ser desfeito.')) {
+        act('cancel_match', { p_id: cm.id }, function () { toast('Expediente nº ' + pad(cm.number) + ' anulado.'); });
+      }
+    }
+    else if (a === 'perfil-pop') { togglePop(); }
+    else if (a === 'pop-close') { closePop(true); }
+    else if (a === 'pop-pendencias') { pendingJump = true; if (location.hash === '#/competicoes') { matchFilter = 'minhas'; pendingJump = false; closePop(false); render(); } }
     else if (a === 'goto-match') { e.preventDefault(); matchFilter = 'todas'; render(); document.getElementById(b.dataset.id)?.scrollIntoView({ block: 'start' }); }
     else if (a === 'form-open') {
       formOpen = true;
