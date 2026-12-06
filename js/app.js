@@ -96,13 +96,19 @@
         if (!d.image) d.image = D.offlineCommander(d.commander).image;
       });
     });
-    clearTimeout(expiryTimer);
-    expiryTimer = setTimeout(function () {
-      showGate(new Error('membership_required'));
-    }, Math.max(0, Date.parse(state.expiresAt) - Date.now()));
     renderIdentity();
     renderStorageNote();
     render();
+    scheduleExpiry(Date.parse(state.expiresAt));
+  }
+
+  /* setTimeout estoura acima de ~24,8 dias (2^31 ms) e dispara na hora;
+     por isso o alarme é dividido em etapas de no máximo 1 dia. */
+  function scheduleExpiry(at) {
+    clearTimeout(expiryTimer);
+    var left = at - Date.now();
+    if (!(left > 0)) { showGate(new Error('membership_required')); return; }
+    expiryTimer = setTimeout(function () { scheduleExpiry(at); }, Math.min(left, 86400000));
   }
 
   async function refreshServer() {
