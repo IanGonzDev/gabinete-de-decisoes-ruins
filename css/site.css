@@ -659,9 +659,6 @@ body::after {
   .cartaz .stamp-hero { right: 4px; }
   .cartaz-bandeira svg { width: 46px; height: 46px; }
 }
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { transition: none !important; }
-}
 [hidden] { display: none !important; }
 
 .portal-acesso {
@@ -919,4 +916,100 @@ body::after {
   .perfil-btn-seta { display: none; }
   .perfil-pop { top: 12px; right: 12px; left: 12px; width: auto; max-width: none; }
   .redes-lista li { flex-basis: 100%; }
+}
+
+/* ---------- Ajustes de contraste e largura estreita (revisão de interface) ---------- */
+/* O vermelho da marca dá 4,1:1 sobre o preto: passa em títulos grandes, não em texto
+   pequeno. Para rótulos pequenos sobre fundo escuro usa-se um vermelho mais aceso (5,1:1). */
+:root { --rojo-texto: #F0284D; }
+.marca small, .kicker, .busca-rotulo, .pop-rotulo, .identidade-rotulo em, .dossie-rotulo,
+.perfil-aba, .perfil-btn-seta, .novo-registro-titulo, .conquista.ganha .conquista-estado { color: var(--rojo-texto); }
+/* Sobre o papel manila o vermelho da marca dá 3,4:1; o vermelho escuro dá 5,2:1. */
+.pasta-aba, .pasta-link { color: var(--rojo-escuro); }
+/* Metadados na faixa vermelha da ficha homologada: papel puro (4,7:1). */
+.ficha-ok .ficha-meta, .ficha-ok .ficha-meta em { color: var(--papel); }
+
+/* Em 320–400 px o botão de perfil saía da tela: fica só o avatar,
+   e o nome continua disponível para leitores de tela. */
+@media (max-width: 400px) {
+  .perfil-btn { padding: 3px; }
+  .perfil-btn-txt {
+    position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap;
+  }
+  .identidade select { max-width: 130px; }
+}
+
+/* Salas do Convoke: a coluna não pode ficar mais larga que a tela (cortava 36 px a 320 px). */
+.salas-lista { grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); }
+.sala { min-width: 0; }
+.sala-cab { flex-wrap: wrap; }
+@media (max-width: 640px) { .salas-lista { grid-template-columns: minmax(0, 1fr); } }
+/* Primeiro lugar no quadro de honra: vermelho escuro sobre a linha tingida (4,1:1 → 5,6:1). */
+.rank-1 .rank-pos { color: var(--rojo-escuro); }
+
+/* =========================================================
+   Movimento do Gabinete
+   Pouco movimento no que se usa toda hora; o carimbo fica para
+   os momentos raros (homologar uma vitória, a primeira visita).
+   ========================================================= */
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+}
+
+/* Botões: a pressão responde na hora. Os botões de "carimbo"
+   (.btn-atualizar, .novo-registro .btn) mantêm o afundar com sombra. */
+.btn { transition: transform 160ms var(--ease-out), background-color 150ms ease, color 150ms ease, border-color 150ms ease; }
+.btn:active { transform: scale(0.97); }
+.btn-atualizar:active, .novo-registro .btn:active { transform: translate(2px, 2px); }
+.filtro, .chip, .cal-nav, .banner-op, .resultado, .perfil-btn, .pop-fechar { transition: transform 160ms var(--ease-out), background-color 150ms ease, border-color 150ms ease, color 150ms ease; }
+.filtro:active, .chip:active, .cal-nav:active, .banner-op:active, .resultado:active, .perfil-btn:active { transform: scale(0.97); }
+.perfil-btn-seta { transition: transform 200ms var(--ease-out); }
+
+/* Elevações no hover: só com mouse de verdade (no toque o hover "gruda"). */
+.pasta, .membro, .rede { transition: transform 200ms var(--ease-out), box-shadow 200ms ease, border-color 150ms ease; }
+.deck-arte img { transition: transform 300ms var(--ease-out); }
+.deck-abrir { transition: opacity 150ms ease, transform 200ms var(--ease-out); }
+.pasta:hover, .membro:hover, .rede:hover { transform: none; }
+a.deck-arte:hover img { transform: none; }
+@media (hover: hover) and (pointer: fine) {
+  .pasta:hover { transform: translate(-3px, -3px); }
+  .membro:hover { transform: translateY(-3px); }
+  .rede:hover { transform: translateY(-2px); }
+  a.deck-arte:hover img { transform: scale(1.04); }
+}
+.membro:focus-visible { transform: translateY(-3px); }
+
+/* Popup de perfil: nasce do botão do canto (origem no gatilho), entra rápido. */
+.perfil-pop {
+  transform-origin: top right;
+  transition: opacity 200ms var(--ease-out), transform 200ms var(--ease-out);
+}
+@starting-style {
+  .perfil-pop { opacity: 0; transform: scale(0.96) translateY(-4px); }
+}
+@media (max-width: 640px) { .perfil-pop { transform-origin: top center; } }
+
+/* Diálogo do editor de mazo: modal centralizado, sem origem no gatilho. */
+dialog[open] { transition: opacity 220ms var(--ease-out), transform 220ms var(--ease-out); }
+dialog[open]::backdrop { transition: opacity 220ms ease; }
+@starting-style {
+  dialog[open] { opacity: 0; transform: scale(0.96); }
+  dialog[open]::backdrop { opacity: 0; }
+}
+
+/* Aviso (toast): sobe e desce pelo mesmo caminho, com transição interrompível. */
+.toast { transition: opacity 400ms ease, transform 400ms ease; }
+
+/* Movimento reduzido: menos e mais suave, não zero. Fica a opacidade, sai o deslocamento. */
+@media (prefers-reduced-motion: reduce) {
+  .btn:active, .filtro:active, .chip:active, .cal-nav:active, .banner-op:active, .resultado:active, .perfil-btn:active,
+  .pasta:hover, .membro:hover, .membro:focus-visible, .rede:hover, a.deck-arte:hover img { transform: none; }
+  .deck-abrir { transform: none; }
+  .toast, .toast.show { transform: translate(-50%, 0); }
+  @starting-style {
+    .perfil-pop { transform: none; }
+    dialog[open] { transform: none; }
+  }
 }

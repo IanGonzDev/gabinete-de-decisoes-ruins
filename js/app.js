@@ -197,6 +197,7 @@
       return writeServer('confirm_match', { p_id: matchId }, function () {
         var latest = state.matches.find(function (m) { return m.id === matchId; });
         toast(latest?.countedAt ? 'Vitória homologada.' : 'Assinatura registrada.');
+        if (latest?.countedAt) carimbarPartida(matchId);
         document.getElementById(matchId)?.scrollIntoView({ block: 'nearest' });
       });
     }
@@ -210,6 +211,7 @@
       ledgerAdd(match.winnerId, WIN_BONUS, 'vitoria', match.id);
       if (match.roomId) settleRoom(room(match.roomId), match.winnerId);
       toast('Expediente nº ' + pad(match.number) + ' homologado. Vitória de ' + member(match.winnerId).name + ' contabilizada.');
+      carimbarPartida(match.id);
     } else {
       toast('Assinatura registrada. Faltam ' + (match.players.length - confirmedCount(match)) + '.');
     }
@@ -383,6 +385,48 @@
     t.classList.add('show');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { t.classList.remove('show'); }, 3600);
+  }
+
+  /* ---------- Carimbo que cai ----------
+     Só em momentos raros: a vitória homologada e o "Indeferido" da primeira visita.
+     O carimbo desce grande e transparente, bate um pouco além e assenta na inclinação dele.
+     Com movimento reduzido, só aparece (opacidade). */
+  var reduzMovimento = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+  function carimbar(el, delay) {
+    if (!el || typeof el.animate !== 'function') return;
+    var base = getComputedStyle(el).transform;
+    if (!base || base === 'none') base = '';
+    if (reduzMovimento.matches) {
+      el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: delay || 0, easing: 'ease', fill: 'backwards' });
+      return;
+    }
+    el.animate([
+      { opacity: 0, transform: base + ' scale(1.6)' },
+      { opacity: 1, transform: base + ' scale(0.94)', offset: 0.7 },
+      { opacity: 1, transform: base + ' scale(1)' }
+    ], { duration: 420, delay: delay || 0, easing: 'cubic-bezier(0.23, 1, 0.32, 1)', fill: 'backwards' });
+  }
+  var observadorCartaz = null;
+  function carimboDoCartaz(stamp) {
+    if (observadorCartaz) { observadorCartaz.disconnect(); observadorCartaz = null; }
+    if (!stamp || !('IntersectionObserver' in window)) return;
+    try { if (sessionStorage.getItem('gdr-carimbo-inicio')) return; } catch (e) { return; }
+    stamp.style.opacity = '0';
+    observadorCartaz = new IntersectionObserver(function (entradas) {
+      if (!entradas.some(function (e) { return e.isIntersecting; })) return;
+      observadorCartaz.disconnect(); observadorCartaz = null;
+      try { sessionStorage.setItem('gdr-carimbo-inicio', '1'); } catch (e) { /* sem armazenamento: cai uma vez por carga */ }
+      stamp.style.opacity = '';
+      carimbar(stamp, 250);
+    }, { threshold: 0.6 });
+    observadorCartaz.observe(stamp);
+  }
+  /* Espera o próximo quadro: a ficha é redesenhada depois da confirmação. */
+  function carimbarPartida(matchId) {
+    requestAnimationFrame(function () {
+      var ficha = document.getElementById(matchId);
+      carimbar(ficha && ficha.querySelector('.stamp-ok'));
+    });
   }
 
   /* ---------- Cabeçalho: identidade de teste ---------- */
@@ -1418,6 +1462,9 @@
     else if (r.page === 'perfil') { html = viewPerfil(r.arg); nav = 'comunidade'; }
     else { html = viewHome(); nav = 'inicio'; }
     app.innerHTML = html;
+    /* "Indeferido" cai no cartaz uma vez por sessão, quando o cartaz entra na tela
+       (a agenda vem antes dele na portada). */
+    if (nav === 'inicio') carimboDoCartaz(app.querySelector('.stamp-hero'));
     if (r.page === 'comunidade') applyMemberFilter();
     if (popOpen) document.getElementById('perfil-pop').innerHTML = popHtml();
     var chip = document.getElementById('identity-coins');
