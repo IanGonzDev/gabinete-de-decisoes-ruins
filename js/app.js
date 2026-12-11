@@ -499,6 +499,12 @@
           '<figcaption class="cartaz-rodape"><span class="cartaz-docs" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="cartaz-lema">“Assine em três vias.”</span></figcaption>' +
         '</figure>' +
       '</section>' +
+      '<a class="boletim" href="novidades-nauctis.html">' +
+        '<div class="boletim-txt"><p class="kicker">Boletim do Gabinete · Novidades</p>' +
+        '<h2>Nauctis: o reino submerso</h2>' +
+        '<p>Vazamentos do precon Terrors of the Abyss e das cartas de monstros marinhos.</p></div>' +
+        '<span class="boletim-link">Ler o artigo →</span>' +
+      '</a>' +
       viewRedes() +
       '<section class="ordem" aria-label="Ordem do dia">' +
         '<div class="ordem-item"><strong>' + done + '</strong><span>partidas homologadas</span></div>' +

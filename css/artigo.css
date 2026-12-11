@@ -1,0 +1,58 @@
+/* Página de artigo do Boletim (novidades). Usa as variáveis de site.css. */
+.artigo-voltar { max-width: 760px; margin: 0 auto 20px; font-weight: 800; }
+.artigo-voltar a { color: var(--papel-2); text-decoration: none; }
+.artigo-voltar a:hover { color: var(--rojo); }
+
+.artigo {
+  position: relative; max-width: 760px; margin: 0 auto;
+  background-color: var(--papel); background-image: var(--grao-papel), var(--manchas);
+  color: var(--tinta); box-shadow: var(--pilha);
+  padding: clamp(28px, 5vw, 56px);
+  border-radius: 0 var(--raio) var(--raio) var(--raio);
+}
+.artigo-cab { position: relative; border-bottom: 3px solid var(--tinta); padding-bottom: 22px; margin-bottom: 28px; }
+.artigo-titulo { font-family: var(--f-titulo); text-transform: uppercase; font-size: clamp(38px, 7vw, 72px); line-height: .95; letter-spacing: -.01em; }
+.artigo-titulo span { color: var(--rojo); }
+.artigo-lede { font-size: 19px; color: var(--tinta-3); margin: 16px 0 10px; }
+.artigo-meta { font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--cinza); margin: 0; }
+.artigo-carimbo { position: absolute; top: 0; right: 0; color: var(--rojo); font-size: 18px; transform: rotate(8deg); }
+
+.artigo-corpo { font-size: 18px; line-height: 1.65; }
+.artigo-corpo h2 { font-family: var(--f-titulo); text-transform: uppercase; font-size: 26px; margin: 36px 0 10px; display: flex; align-items: center; gap: 10px; }
+.artigo-corpo h2::before { content: ''; flex: none; width: 16px; height: 16px; background: var(--rojo); clip-path: polygon(50% 0, 63% 35%, 100% 38%, 70% 60%, 80% 100%, 50% 76%, 20% 100%, 30% 60%, 0 38%, 37% 35%); }
+.artigo-corpo h2:first-child { margin-top: 0; }
+.artigo-corpo p, .artigo-corpo ul, .artigo-corpo ol { margin: 0 0 16px; }
+.artigo-corpo a { color: var(--rojo-escuro); font-weight: 600; }
+.artigo-corpo img { width: 100%; height: auto; margin: 20px 0; border: 4px solid var(--tinta); }
+.artigo-corpo blockquote { margin: 20px 0; padding: 4px 0 4px 18px; border-left: 4px solid var(--rojo); font-style: italic; color: var(--tinta-3); }
+
+@media (max-width: 640px) {
+  .artigo-carimbo { position: static; display: inline-block; margin-top: 14px; }
+  .artigo-corpo { font-size: 17px; }
+}
+
+/* Chamada na página inicial. */
+.boletim {
+  display: flex; align-items: center; gap: 20px; flex-wrap: wrap;
+  margin: 48px 0 0; padding: 20px 24px; text-decoration: none;
+  border: 2px solid var(--papel); border-left: 10px solid var(--rojo); border-radius: var(--raio);
+  transition: background .15s ease, color .15s ease;
+}
+.boletim:hover { background: var(--papel); color: var(--tinta); }
+.boletim-txt { flex: 1 1 280px; }
+.boletim-txt .kicker { margin: 0 0 6px; }
+.boletim h2 { font-family: var(--f-titulo); text-transform: uppercase; font-size: clamp(22px, 3vw, 32px); }
+.boletim p { margin: 6px 0 0; color: var(--cinza-claro); }
+.boletim:hover p { color: var(--tinta-3); }
+.boletim-link { font-weight: 800; color: var(--rojo); white-space: nowrap; }
+
+/* Conteúdo do artigo: capa, figuras, avisos. */
+.artigo-capa { margin: 0 0 32px; }
+.artigo-capa img { width: 100%; max-width: 520px; height: auto; margin: 0 auto; background: #fff; border: 4px solid var(--tinta); box-shadow: 10px 10px 0 var(--rojo); }
+.artigo-capa figcaption, .artigo-figura figcaption { font-size: 14px; color: var(--cinza); text-align: center; margin-top: 14px; }
+.artigo-figura { margin: 28px 0; }
+.artigo-figura img { margin: 0; }
+.artigo-corpo h3 { font-family: var(--f-titulo); text-transform: uppercase; font-size: 19px; margin: 26px 0 10px; color: var(--rojo-escuro); }
+.artigo-corpo li { margin-bottom: 10px; }
+.artigo-aviso { border: 2px dashed var(--rojo); padding: 14px 16px; font-size: 16px; background: rgba(218, 15, 54, .06); }
+.artigo-assina { font-weight: 600; border-top: 2px solid var(--tinta); padding-top: 16px; margin-top: 28px; }

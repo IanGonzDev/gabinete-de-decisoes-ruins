@@ -14,7 +14,10 @@ if ((await readdir(target)).length) {
   throw new Error("The Pages output must be built in a clean _site directory.");
 }
 const files = [
-  "index.html", "assets/burocrata-estrellado.png", "css/site.css",
+  "index.html", "novidades-nauctis.html", "assets/burocrata-estrellado.png",
+  "assets/nauctis/precon-terrors-of-the-abyss.jpg", "assets/nauctis/vazamento-1.jpg",
+  "assets/nauctis/vazamento-2.jpg", "assets/nauctis/vazamento-3.jpg",
+  "css/site.css", "css/artigo.css",
   "js/data.js", "js/backend.js", "js/app.js",
 ];
 for (const file of files) {
