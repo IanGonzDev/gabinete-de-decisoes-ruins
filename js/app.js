@@ -479,7 +479,16 @@
     var pending = state.matches.filter(isPending).length;
     var done = state.matches.length - pending;
     var mine = statsFor(state.currentId).pending;
-    return viewAgenda() +
+    return '<aside class="boletim" aria-label="Novidades">' +
+        '<a href="novidades-nauctis.html">' +
+          '<img src="assets/nauctis/precon-terrors-of-the-abyss.jpg" alt="" width="800" height="800">' +
+          '<span class="boletim-txt"><span class="kicker">Novidades · Magic</span>' +
+          '<strong class="boletim-titulo">Nauctis: The Sunken Realm</strong>' +
+          '<span class="boletim-desc">Vazamentos do deck Terrors of the Abyss e das cartas reveladas.</span>' +
+          '<span class="boletim-link">Ler o artigo →</span></span>' +
+        '</a>' +
+      '</aside>' +
+      viewAgenda() +
       '<section class="hero">' +
         '<div class="hero-text">' +
           '<p class="kicker">Ofício circular nº 001 · Comunidade de Commander</p>' +
@@ -499,12 +508,6 @@
           '<figcaption class="cartaz-rodape"><span class="cartaz-docs" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="cartaz-lema">“Assine em três vias.”</span></figcaption>' +
         '</figure>' +
       '</section>' +
-      '<a class="boletim" href="novidades-nauctis.html">' +
-        '<div class="boletim-txt"><p class="kicker">Novidades · Magic: The Gathering</p>' +
-        '<h2>Nauctis: The Sunken Realm</h2>' +
-        '<p>Vazamentos do deck Terrors of the Abyss e das cartas reveladas.</p></div>' +
-        '<span class="boletim-link">Ler o artigo →</span>' +
-      '</a>' +
       viewRedes() +
       '<section class="ordem" aria-label="Ordem do dia">' +
         '<div class="ordem-item"><strong>' + done + '</strong><span>partidas homologadas</span></div>' +
