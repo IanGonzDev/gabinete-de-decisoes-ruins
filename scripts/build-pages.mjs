@@ -17,6 +17,8 @@ const files = [
   "index.html", "novidades-nauctis.html", "assets/burocrata-estrellado.png",
   "assets/nauctis/precon-terrors-of-the-abyss.jpg", "assets/nauctis/vazamento-1.jpg",
   "assets/nauctis/vazamento-2.jpg", "assets/nauctis/vazamento-3.jpg",
+  "assets/nauctis/vazamento-4.jpg", "assets/nauctis/xeketh.jpg",
+  "assets/nauctis/ethereal-forager.jpg", "assets/nauctis/serpent-of-yawning-depths.jpg",
   "css/site.css", "css/artigo.css",
   "js/data.js", "js/backend.js", "js/app.js",
 ];
