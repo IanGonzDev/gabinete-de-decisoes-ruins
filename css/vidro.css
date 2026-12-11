@@ -1,0 +1,570 @@
+/* =========================================================
+   Camada liquid glass do Gabinete
+   Vidro líquido sobre a noite do arquivo: superfícies translúcidas
+   com desfoque, brilho especular nas bordas e, no Chromium, refração
+   de verdade (filtro SVG #vidro-liquido no index.html).
+   Carrega depois de site.css e só sobrescreve; para voltar ao papel,
+   basta tirar o <link> deste arquivo.
+   ========================================================= */
+:root {
+  --vidro: rgba(255, 255, 255, .07);
+  --vidro-forte: rgba(255, 255, 255, .12);
+  --vidro-fundo:
+    linear-gradient(135deg, rgba(255, 255, 255, .16) 0%, rgba(255, 255, 255, .05) 38%, rgba(255, 255, 255, .03) 62%, rgba(255, 255, 255, .09) 100%);
+  --vidro-escuro: linear-gradient(135deg, rgba(30, 22, 24, .62), rgba(12, 9, 10, .48));
+  --vidro-borda: rgba(255, 255, 255, .16);
+  --vidro-borda-forte: rgba(255, 255, 255, .28);
+  --vidro-desfoque: blur(22px) saturate(170%) brightness(1.05);
+  --vidro-desfoque-leve: blur(12px) saturate(150%);
+  /* Brilho especular: luz de cima à esquerda, reflexo fraco embaixo. */
+  --vidro-brilho:
+    inset 0 1px 0 rgba(255, 255, 255, .42),
+    inset 1px 0 0 rgba(255, 255, 255, .14),
+    inset 0 -1px 0 rgba(255, 255, 255, .08),
+    inset 0 0 24px rgba(255, 255, 255, .04);
+  --vidro-sombra: 0 18px 50px rgba(0, 0, 0, .45), 0 2px 8px rgba(0, 0, 0, .25);
+  --vidro-raio: 22px;
+  --vidro-raio-sm: 14px;
+  --texto-suave: rgba(254, 243, 242, .72);
+  --texto-fraco: rgba(254, 243, 242, .56);
+  --linha-vidro: rgba(255, 255, 255, .14);
+  --raio: 12px;
+}
+
+/* ---------- Fundo: luzes que o vidro refrata ---------- */
+body {
+  background:
+    radial-gradient(ellipse 60% 45% at 12% 8%, rgba(218, 15, 54, .42), transparent 65%),
+    radial-gradient(ellipse 55% 50% at 92% 18%, rgba(112, 44, 140, .38), transparent 65%),
+    radial-gradient(ellipse 50% 40% at 70% 85%, rgba(218, 15, 54, .26), transparent 70%),
+    radial-gradient(ellipse 45% 40% at 8% 80%, rgba(233, 150, 60, .16), transparent 70%),
+    linear-gradient(180deg, #0b0709, #050304 60%, #0a0507);
+  background-attachment: fixed;
+}
+/* Bolhas que se movem devagar atrás de tudo. */
+body::before {
+  content: ''; position: fixed; inset: -20vmax; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(circle at 30% 30%, rgba(240, 40, 77, .34), transparent 22vmax),
+    radial-gradient(circle at 75% 60%, rgba(150, 60, 200, .28), transparent 24vmax),
+    radial-gradient(circle at 45% 85%, rgba(255, 170, 90, .14), transparent 20vmax);
+  filter: blur(30px);
+  animation: vidro-deriva 38s ease-in-out infinite alternate;
+}
+@keyframes vidro-deriva {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  50% { transform: translate3d(4vmax, -3vmax, 0) rotate(8deg); }
+  100% { transform: translate3d(-3vmax, 4vmax, 0) rotate(-6deg); }
+}
+body::after { opacity: .035; }
+.hero::before { opacity: .5; }
+
+/* ---------- Receita base de vidro ---------- */
+.topo, .perfil-pop, .editor, .toast, .ficha, .pasta, .deck, .membro, .perfil, .banner-picker,
+.aviso-acesso, .ranking-folha, .extrato, .agenda-folha, .recado-form, .sala, .busca-campo,
+.rede, .ordem, .conquista, .novo-registro, .perfil-btn, .pop-stats div, .pop-mazos a,
+.perfil-stats div, .recado .feed-corpo, .portal-acesso {
+  background: var(--vidro-fundo), var(--vidro);
+  background-color: transparent;
+  -webkit-backdrop-filter: var(--vidro-desfoque);
+  backdrop-filter: var(--vidro-desfoque);
+  border: 1px solid var(--vidro-borda);
+  box-shadow: var(--vidro-brilho), var(--vidro-sombra);
+  color: var(--papel);
+}
+
+/* Refração de verdade onde o navegador sabe usar filtro SVG no backdrop (Chromium). */
+.vidro-refrata .topo,
+.vidro-refrata .perfil-pop,
+.vidro-refrata .toast,
+.vidro-refrata .perfil-btn,
+.vidro-refrata .nav,
+.vidro-refrata .btn-primary,
+.vidro-refrata .btn-ghost,
+.vidro-refrata .btn-atualizar {
+  -webkit-backdrop-filter: url(#vidro-liquido) var(--vidro-desfoque);
+  backdrop-filter: url(#vidro-liquido) var(--vidro-desfoque);
+}
+
+/* Papel rasgado e perfurado não combina com vidro: bordas limpas e arredondadas. */
+.perfurado, .rasgado, .rasgado-baixo { -webkit-mask: none; mask: none; }
+
+/* ---------- Topo flutuante ---------- */
+.faixa-demo {
+  background: linear-gradient(90deg, rgba(218, 15, 54, .78), rgba(160, 20, 90, .7));
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  border-bottom: 1px solid rgba(255, 255, 255, .18);
+}
+.topo {
+  top: 12px; margin: 12px var(--gutter) 0; padding: 10px 14px 10px 16px;
+  border-radius: 999px;
+  background: var(--vidro-fundo), rgba(20, 14, 16, .38);
+}
+.marca img { border-radius: 12px; box-shadow: 0 0 0 1px var(--vidro-borda), 0 4px 14px rgba(0, 0, 0, .4); }
+.nav {
+  padding: 4px; gap: 2px; border-radius: 999px;
+  background: rgba(255, 255, 255, .05);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, .35), inset 0 -1px 0 rgba(255, 255, 255, .08);
+  margin-right: auto;
+}
+.nav a {
+  border: 0; border-radius: 999px; padding: 8px 16px; color: var(--texto-suave);
+  transition: background-color 200ms var(--ease-out), color 150ms ease, box-shadow 200ms ease;
+}
+.nav a:hover { color: var(--papel); background: rgba(255, 255, 255, .07); }
+.nav a[aria-current="page"] {
+  color: var(--papel);
+  background: linear-gradient(180deg, rgba(255, 255, 255, .24), rgba(255, 255, 255, .08));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), inset 0 -1px 0 rgba(255, 255, 255, .1), 0 4px 12px rgba(0, 0, 0, .3);
+}
+.identidade select {
+  background: rgba(255, 255, 255, .08); border: 1px solid var(--vidro-borda); border-radius: 999px;
+  padding: 5px 12px; color: var(--papel);
+}
+.identidade select option { background: #1a1214; }
+.perfil-btn { border-radius: 999px; padding: 4px 14px 4px 4px; }
+.perfil-btn:hover, .perfil-btn[aria-expanded="true"] {
+  background: var(--vidro-fundo), var(--vidro-forte); border-color: var(--vidro-borda-forte);
+}
+.perfil-btn .avatar { border: 2px solid rgba(255, 255, 255, .5); }
+.perfil-btn .moedas-chip { color: var(--texto-suave); }
+
+/* ---------- Botões de vidro ---------- */
+.btn { border-radius: 999px; border-width: 1px; }
+.btn-primary {
+  background: linear-gradient(180deg, rgba(255, 90, 120, .55), rgba(218, 15, 54, .78) 55%, rgba(170, 8, 40, .85));
+  border-color: rgba(255, 160, 175, .55); color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55), inset 0 -2px 6px rgba(80, 0, 20, .35), 0 8px 22px rgba(218, 15, 54, .35);
+  text-shadow: 0 1px 1px rgba(80, 0, 20, .35);
+}
+.btn-primary:hover {
+  background: linear-gradient(180deg, rgba(255, 110, 140, .62), rgba(232, 24, 64, .85) 55%, rgba(180, 10, 45, .9));
+  border-color: rgba(255, 190, 200, .7);
+}
+.btn-ghost, .btn-ghost-dark, .btn-banner {
+  background: var(--vidro-fundo), rgba(255, 255, 255, .06); color: var(--papel);
+  border-color: var(--vidro-borda-forte);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 6px 18px rgba(0, 0, 0, .25);
+  -webkit-backdrop-filter: var(--vidro-desfoque-leve); backdrop-filter: var(--vidro-desfoque-leve);
+}
+.btn-ghost:hover, .btn-ghost-dark:hover, .btn-banner:hover {
+  background: var(--vidro-fundo), rgba(255, 255, 255, .16); color: #fff; border-color: rgba(255, 255, 255, .45);
+}
+.btn-ghost[disabled]:hover { background: var(--vidro-fundo), rgba(255, 255, 255, .06); color: var(--papel); }
+.btn-atualizar, .novo-registro .btn {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55), 0 8px 22px rgba(218, 15, 54, .35);
+  border-color: rgba(255, 160, 175, .55);
+}
+.btn-atualizar {
+  background: linear-gradient(180deg, rgba(255, 90, 120, .55), rgba(218, 15, 54, .8));
+}
+.btn-atualizar:hover { background: linear-gradient(180deg, rgba(255, 120, 145, .65), rgba(232, 24, 64, .88)); color: #fff; }
+.btn-atualizar:active, .novo-registro .btn:active { transform: scale(.97); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), 0 4px 12px rgba(218, 15, 54, .3); }
+.btn-link:hover { color: var(--rojo-texto); }
+.btn-perigo { color: var(--rojo-texto); }
+
+/* Filtros, chips e calendário: pílulas de vidro. */
+.filtro, .chip, .cal-nav, .banner-op, .resultado {
+  background: rgba(255, 255, 255, .06); color: var(--papel); border: 1px solid var(--vidro-borda);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2);
+}
+.filtro:hover, .chip:hover, .cal-nav:hover { background: rgba(255, 255, 255, .14); color: #fff; }
+.filtro.ativo {
+  background: linear-gradient(180deg, rgba(255, 255, 255, .3), rgba(255, 255, 255, .12));
+  color: #fff; border-color: rgba(255, 255, 255, .4);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), 0 4px 14px rgba(0, 0, 0, .3);
+}
+.filtro.ativo span { color: #ffd3dc; }
+.cal-nav { border-radius: 50%; }
+.banner-op, .resultado { border-radius: var(--vidro-raio-sm); }
+.banner-op.ativo { border-color: var(--rojo-texto); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), 0 0 0 2px rgba(240, 40, 77, .5); }
+.resultado:hover, .resultado:focus-visible { border-color: var(--rojo-texto); background: rgba(255, 255, 255, .12); }
+
+/* ---------- Campos ---------- */
+.campo input, .campo select, .campo textarea, .identidade select {
+  background: rgba(0, 0, 0, .22); color: var(--papel);
+  border: 1px solid var(--vidro-borda); border-radius: var(--vidro-raio-sm);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, .3), inset 0 -1px 0 rgba(255, 255, 255, .06);
+}
+.campo input:focus, .campo select:focus, .campo textarea:focus { border-color: rgba(255, 255, 255, .5); background: rgba(0, 0, 0, .3); }
+.campo select option { background: #1a1214; color: var(--papel); }
+.campo input::placeholder, .campo textarea::placeholder { color: var(--texto-fraco); }
+.campo > span, .campo-radio span { color: var(--texto-suave); }
+.linha-jogador, .evento-form, .aposta-form { border: 1px solid var(--linha-vidro); border-radius: var(--vidro-raio-sm); background: rgba(255, 255, 255, .03); }
+.busca-campo { border-radius: 999px; padding: 0 18px; color: var(--papel); }
+.busca-campo input { color: var(--papel); }
+.busca-campo input::placeholder { color: var(--texto-fraco); }
+.busca-campo:focus-within { outline: 2px solid rgba(255, 255, 255, .5); outline-offset: 3px; }
+.busca-info.busca-vazia { color: var(--papel); }
+
+/* ---------- Superfícies grandes ---------- */
+.ficha, .pasta, .deck, .membro, .perfil, .aviso-acesso, .ranking-folha, .extrato, .agenda-folha,
+.recado-form, .sala, .banner-picker, .editor, .novo-registro, .portal-acesso {
+  border-radius: var(--vidro-raio); background-image: var(--vidro-fundo);
+}
+.ficha a, .pasta p, .deck-info p, .aviso-acesso p, .assento-cmd, .ficha-reg, .form-nota, .ed-status,
+.cmd-escolhido small, .ranking-nota, .evento-meta, .cal-semana, .sala-jogadores small, .recado-cont,
+.vazio-papel, .membro-info .handle, .membro-stats, .recado .feed-meta, .salas-nota { color: var(--texto-suave); }
+.ficha a { color: var(--papel); }
+
+/* Expedientes: a pilha vira lâminas de vidro sobrepostas. */
+.pilha { filter: none; }
+.pilha::before, .pilha::after {
+  border-radius: var(--vidro-raio); background: rgba(255, 255, 255, .04);
+  border: 1px solid rgba(255, 255, 255, .08); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12);
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+}
+.pilha::before { background-color: transparent; }
+.pilha::after { background-color: transparent; }
+.ficha { overflow: hidden; }
+.ficha > .ficha-cab, .editor .ficha-cab {
+  background: linear-gradient(180deg, rgba(255, 255, 255, .1), rgba(255, 255, 255, .02));
+  border-bottom: 1px solid var(--linha-vidro); color: var(--papel);
+}
+.ficha-ok { border-color: rgba(240, 40, 77, .6); box-shadow: var(--vidro-brilho), var(--vidro-sombra), 0 0 0 1px rgba(240, 40, 77, .35), 0 0 40px rgba(218, 15, 54, .2); }
+.ficha-ok > .ficha-cab { background: linear-gradient(180deg, rgba(240, 40, 77, .55), rgba(218, 15, 54, .32)); }
+.ficha-pe { border-top: 1px solid var(--linha-vidro); }
+.feltro {
+  background: radial-gradient(ellipse at 50% 30%, rgba(255, 255, 255, .14), rgba(0, 0, 0, .35) 70%);
+  border: 1px solid rgba(240, 40, 77, .6);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), inset 0 0 30px rgba(218, 15, 54, .25), 0 8px 24px rgba(0, 0, 0, .35);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+}
+.assento {
+  background: rgba(255, 255, 255, .05); border: 1px solid var(--linha-vidro); border-radius: var(--vidro-raio-sm);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14);
+}
+.assento-eu { border-color: rgba(255, 255, 255, .4); }
+.assento-vencedor { border-color: rgba(240, 40, 77, .7); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), 0 0 0 1px rgba(240, 40, 77, .4), 0 0 24px rgba(218, 15, 54, .28); }
+.assento-cmd img, .cmd-vazio { border-radius: 8px; background: rgba(255, 255, 255, .08); }
+.pill-ok { background: rgba(60, 200, 120, .18); color: #9ff0bf; border: 1px solid rgba(120, 230, 160, .3); }
+.pill-wait { background: rgba(255, 255, 255, .06); color: var(--texto-suave); border: 1px dashed rgba(255, 255, 255, .3); }
+.tag { border-radius: 999px; }
+.tag-claim { border-color: var(--rojo-texto); color: var(--rojo-texto); border-width: 1px; }
+.tag-win { background: linear-gradient(180deg, rgba(255, 90, 120, .6), rgba(218, 15, 54, .85)); }
+.tag-ex { background: rgba(0, 0, 0, .4); border: 1px solid var(--linha-vidro); }
+.tag-src { background: rgba(255, 255, 255, .1); color: var(--texto-suave); }
+.form-erro, .erro-msg { color: #ff8da2; }
+.ok-msg, .credito { color: #8ee8b2; }
+.debito { color: #ff8da2; }
+
+/* Pastas do início: cartões de vidro com aba translúcida. */
+.pasta { margin-top: 26px; }
+.pasta::before { display: none; }
+.pasta::after {
+  width: 140px; height: 140px; top: -30px; right: -30px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(240, 40, 77, .35), transparent 70%); pointer-events: none;
+}
+.pasta-aba {
+  top: -24px; left: 18px; height: 24px; padding: 4px 16px 0; clip-path: none;
+  border-radius: 12px 12px 0 0; color: #ffd3dc;
+  background: var(--vidro-fundo), rgba(255, 255, 255, .1); background-color: transparent;
+  border: 1px solid var(--vidro-borda); border-bottom: 0;
+  -webkit-backdrop-filter: var(--vidro-desfoque-leve); backdrop-filter: var(--vidro-desfoque-leve);
+}
+.pasta-link { color: #ff8da2; }
+.pasta:hover { box-shadow: var(--vidro-brilho), 0 24px 60px rgba(0, 0, 0, .5), 0 0 0 1px rgba(240, 40, 77, .4); border-color: var(--vidro-borda-forte); }
+
+/* Aviso de acesso e portal. */
+.aviso-acesso { color: var(--papel); }
+.aviso-acesso .btn-ghost[disabled], .aviso-acesso .btn-ghost[disabled]:hover { color: var(--papel); border-color: var(--vidro-borda-forte); background: rgba(255, 255, 255, .04); }
+.portal-acesso img { border-radius: 18px; border: 1px solid var(--vidro-borda-forte); }
+
+/* Cartaz: a arte fica, a moldura vira vidro grosso. */
+.cartaz {
+  border-radius: 26px; padding: 14px; transform: rotate(1deg);
+  background: var(--vidro-fundo), rgba(255, 255, 255, .08);
+  -webkit-backdrop-filter: var(--vidro-desfoque); backdrop-filter: var(--vidro-desfoque);
+  border: 1px solid var(--vidro-borda-forte);
+  box-shadow: var(--vidro-brilho), 0 30px 70px rgba(0, 0, 0, .55), 0 0 80px rgba(218, 15, 54, .22);
+}
+.cartaz::before, .cartaz::after { display: none; }
+.cartaz > * { overflow: hidden; }
+.cartaz-bandeira { border-radius: 14px 14px 0 0; }
+.cartaz-rodape { border-radius: 0 0 14px 14px; }
+@media (max-width: 640px) {
+  .cartaz { box-shadow: var(--vidro-brilho), 0 20px 50px rgba(0, 0, 0, .55); transform: rotate(.6deg); }
+}
+
+/* Números da ordem: uma barra de vidro. */
+.ordem { border-radius: var(--vidro-raio); border: 1px solid var(--vidro-borda); overflow: hidden; }
+.ordem-item { border-right-color: var(--linha-vidro); }
+.ordem-item span { color: var(--texto-suave); }
+@media (max-width: 820px) {
+  .ordem-item:nth-child(-n+2) { border-bottom-color: var(--linha-vidro); }
+}
+
+/* Redes sociais. */
+.rede { border-radius: 18px; }
+.rede-twitch:hover { box-shadow: var(--vidro-brilho), 0 10px 30px rgba(169, 112, 255, .3); }
+.rede-instagram:hover { box-shadow: var(--vidro-brilho), 0 10px 30px rgba(255, 79, 139, .3); }
+.rede-youtube:hover { box-shadow: var(--vidro-brilho), 0 10px 30px rgba(255, 42, 42, .3); }
+
+/* ---------- Agenda, quadro de honra, extrato ---------- */
+.agenda-folha { border-top: 1px solid var(--vidro-borda); position: relative; overflow: hidden; }
+.agenda-folha::before {
+  content: ''; position: absolute; left: 0; right: 0; top: 0; height: 4px;
+  background: linear-gradient(90deg, transparent, var(--rojo-texto), transparent); opacity: .9;
+}
+.cal-dia {
+  background: rgba(255, 255, 255, .05); color: var(--papel); border: 1px solid rgba(255, 255, 255, .1);
+  border-radius: 10px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .1);
+}
+.cal-dia:hover { border-color: rgba(255, 255, 255, .45); background: rgba(255, 255, 255, .1); }
+.cal-tem { background: rgba(240, 40, 77, .16); }
+.cal-hoje { outline: 2px solid rgba(255, 255, 255, .7); outline-offset: -2px; }
+.cal-sel { background: linear-gradient(180deg, rgba(255, 90, 120, .6), rgba(218, 15, 54, .85)); border-color: rgba(255, 160, 175, .6); color: #fff; }
+.agenda-lista-cab, .ranking-tabela th, .extrato-tabela th { border-bottom-color: rgba(255, 255, 255, .3); }
+.evento, .ranking-tabela td, .extrato-tabela td, .sala-acoes { border-bottom-color: var(--linha-vidro); border-top-color: var(--linha-vidro); }
+.evento-data {
+  background: var(--vidro-fundo), rgba(255, 255, 255, .1); border: 1px solid var(--vidro-borda);
+  border-radius: 12px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35);
+}
+.rank-membro a { color: var(--papel); }
+.rank-membro a:hover { color: #ff8da2; }
+.rank-1 td { background: rgba(240, 40, 77, .14); }
+.rank-1 .rank-pos { color: #ff8da2; }
+.rank-eu td:first-child { box-shadow: inset 3px 0 0 var(--rojo-texto); }
+
+/* Mural. */
+.recado-form textarea {
+  color: var(--papel); border-bottom-color: rgba(255, 255, 255, .3);
+  background: repeating-linear-gradient(transparent 0 27px, rgba(255, 255, 255, .08) 27px 28px);
+}
+.recado-form textarea::placeholder { color: var(--texto-fraco); }
+.feed-lista { border-left: 1px solid var(--linha-vidro); }
+.feed-item::before { background: rgba(255, 255, 255, .3); box-shadow: 0 0 0 3px rgba(255, 255, 255, .06); }
+.recado::before { background: var(--rojo-texto); box-shadow: 0 0 10px rgba(240, 40, 77, .7); }
+.recado .feed-corpo { color: var(--papel); padding: 10px 14px; border-radius: 4px 16px 16px 16px; }
+.feed-icone { border-radius: 10px; border-color: var(--linha-vidro); background: rgba(255, 255, 255, .05); }
+
+/* Salas do Convoke. */
+.sala { border-left: 1px solid var(--vidro-borda); position: relative; overflow: hidden; }
+.sala::before {
+  content: ''; position: absolute; left: 0; top: 14px; bottom: 14px; width: 4px; border-radius: 0 4px 4px 0;
+  background: linear-gradient(180deg, #ff5a78, var(--rojo)); box-shadow: 0 0 14px rgba(240, 40, 77, .6);
+}
+.sala-rotulo { color: #ff8da2; }
+.sala-odd { background: rgba(233, 196, 106, .22); color: #f6d77a; border-radius: 999px; padding: 0 7px; }
+.sala-minha { background: rgba(240, 40, 77, .12); border-radius: 10px; }
+
+/* Novo registro. */
+.novo-registro { border: 1px dashed rgba(255, 255, 255, .3); }
+
+/* ---------- Comunidade ---------- */
+.membro { overflow: visible; }
+.membro-banner { border-radius: var(--vidro-raio) var(--vidro-raio) 0 0; }
+.membro-info {
+  background: none; box-shadow: none; border-top: 1px solid var(--linha-vidro); color: var(--papel);
+  border-radius: 0 0 var(--vidro-raio) var(--vidro-raio);
+}
+.membro-info h2, .membro-stats b { color: var(--papel); }
+.membro .avatar { border: 4px solid rgba(255, 255, 255, .35); box-shadow: 0 6px 18px rgba(0, 0, 0, .4); }
+.membro::after { background: rgba(255, 255, 255, .18); box-shadow: inset 0 1px 2px rgba(0, 0, 0, .5); }
+.membro-ficha {
+  color: var(--papel); border-radius: 12px 12px 0 0; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3);
+  background: var(--vidro-fundo), rgba(255, 255, 255, .1); background-color: transparent;
+  border: 1px solid var(--vidro-borda); border-bottom: 0;
+  -webkit-backdrop-filter: var(--vidro-desfoque-leve); backdrop-filter: var(--vidro-desfoque-leve);
+}
+.membro:hover, .membro:focus-visible { border-color: rgba(240, 40, 77, .55); box-shadow: var(--vidro-brilho), 0 24px 60px rgba(0, 0, 0, .5), 0 0 30px rgba(218, 15, 54, .25); }
+
+/* ---------- Perfil (dossiê) ---------- */
+.perfil { border-radius: 0 var(--vidro-raio) var(--vidro-raio) var(--vidro-raio); }
+.perfil-aba {
+  background: var(--vidro-fundo), rgba(255, 255, 255, .08); border-color: var(--vidro-borda);
+  clip-path: none; border-radius: 14px 14px 0 0; padding-right: 18px;
+  -webkit-backdrop-filter: var(--vidro-desfoque-leve); backdrop-filter: var(--vidro-desfoque-leve);
+}
+.perfil-banner { border-radius: 16px; overflow: hidden; transform: none; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .15); }
+.perfil-cab .avatar { border: 6px solid rgba(255, 255, 255, .3); box-shadow: 0 10px 30px rgba(0, 0, 0, .5); }
+.perfil-stats div { border-radius: 16px; }
+.perfil-stats div:first-child {
+  background: linear-gradient(180deg, rgba(255, 90, 120, .55), rgba(218, 15, 54, .8)); border-color: rgba(255, 160, 175, .5);
+}
+.perfil-stats .stat-moedas { background: linear-gradient(180deg, rgba(246, 215, 122, .4), rgba(201, 151, 31, .45)); border-color: rgba(246, 215, 122, .5); }
+.aviso-edicao { background: rgba(255, 255, 255, .05); border-left: 3px solid var(--rojo-texto); border-radius: 0 12px 12px 0; }
+.deck { border-width: 1px; }
+.deck:hover, .deck:focus-within { border-color: rgba(240, 40, 77, .55); box-shadow: var(--vidro-brilho), 0 20px 50px rgba(0, 0, 0, .5), 0 0 24px rgba(218, 15, 54, .25); }
+.deck-info { border-top: 1px solid var(--linha-vidro); }
+.deck-info h3 { color: var(--papel); }
+.deck-abrir, .deck-sem { border-radius: 999px; }
+.deck-novo { background: rgba(255, 255, 255, .03); border: 1px dashed rgba(255, 255, 255, .3); }
+.deck-novo:hover { border-color: var(--rojo-texto); background: rgba(255, 255, 255, .07); }
+.conquista { border-radius: 16px; border-style: solid; color: var(--texto-suave); }
+.conquista:not(.ganha) { background: rgba(255, 255, 255, .03); box-shadow: none; border-color: var(--linha-vidro); }
+.conquista.ganha { border-color: rgba(240, 40, 77, .5); }
+.conquista.ganha .conquista-icone { background: linear-gradient(180deg, #ff5a78, var(--rojo)); box-shadow: 0 0 0 3px rgba(255, 255, 255, .1), 0 0 18px rgba(240, 40, 77, .5); }
+.clipe { display: none; }
+
+/* ---------- Popup de perfil, diálogo e toast ---------- */
+.perfil-pop {
+  border-radius: 26px; background: var(--vidro-fundo), rgba(20, 14, 16, .45);
+  box-shadow: var(--vidro-brilho), 0 30px 80px rgba(0, 0, 0, .6);
+}
+.pop-banner { border-radius: 25px 25px 0 0; }
+.pop-avatar { border: 5px solid rgba(255, 255, 255, .3); }
+.pop-fechar { background: rgba(0, 0, 0, .35); border: 1px solid var(--vidro-borda); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.pop-stats div { border-radius: 14px; }
+.pop-stats dt { color: var(--texto-suave); }
+.pop-mazos a { border-radius: 14px; overflow: hidden; }
+.pop-acoes .btn-ghost-dark { color: var(--papel); }
+
+dialog::backdrop { background: rgba(5, 3, 4, .45); -webkit-backdrop-filter: blur(10px) saturate(140%); backdrop-filter: blur(10px) saturate(140%); }
+.editor { background: var(--vidro-fundo), rgba(24, 16, 18, .55); overflow: hidden; }
+.cmd-escolhido { background: rgba(255, 255, 255, .06); border: 1px solid var(--vidro-borda); border-radius: var(--vidro-raio-sm); }
+
+.toast {
+  border-left: 1px solid var(--vidro-borda); border-radius: 999px; padding: 12px 22px;
+  background: var(--vidro-fundo), rgba(20, 14, 16, .5);
+  box-shadow: var(--vidro-brilho), 0 16px 40px rgba(0, 0, 0, .5), inset 4px 0 0 var(--rojo-texto);
+}
+
+/* ---------- Ajustes finos ---------- */
+.moedas-chip { border: 1px solid var(--vidro-borda); background: rgba(255, 255, 255, .05); }
+.voce { border-radius: 999px; padding: 1px 8px; background: linear-gradient(180deg, #ff5a78, var(--rojo)); }
+.rodape { border-top: 1px solid var(--linha-vidro); }
+.sec-titulo, .hero-title, .perfil-id h1 { text-shadow: 0 0 40px rgba(218, 15, 54, .45), .04em .04em 0 rgba(218, 15, 54, .45); }
+
+/* Telas estreitas: o topo volta a ser estático e menos arredondado ao quebrar em duas linhas. */
+@media (max-width: 820px) {
+  .topo { border-radius: 26px; }
+  .nav { margin: 0; overflow-x: auto; }
+}
+@media (max-width: 640px) {
+  .topo { margin: 10px 10px 0; padding: 10px 12px; }
+  .vidro-refrata .topo { -webkit-backdrop-filter: var(--vidro-desfoque); backdrop-filter: var(--vidro-desfoque); }
+}
+
+/* Sem suporte a backdrop-filter: vidro opaco escuro, texto continua legível. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .topo, .perfil-pop, .editor, .toast, .ficha, .pasta, .deck, .membro, .perfil, .banner-picker,
+  .aviso-acesso, .ranking-folha, .extrato, .agenda-folha, .recado-form, .sala, .busca-campo,
+  .rede, .ordem, .conquista, .perfil-btn, .recado .feed-corpo, .portal-acesso, .cartaz {
+    background-color: rgba(28, 20, 22, .94);
+  }
+}
+
+/* Transparência reduzida pedida pelo sistema: menos vidro, mais contraste. */
+@media (prefers-reduced-transparency: reduce) {
+  .topo, .perfil-pop, .editor, .toast, .ficha, .pasta, .deck, .membro, .perfil, .banner-picker,
+  .aviso-acesso, .ranking-folha, .extrato, .agenda-folha, .recado-form, .sala, .busca-campo,
+  .rede, .ordem, .conquista, .perfil-btn, .recado .feed-corpo, .portal-acesso, .cartaz {
+    background: #1c1416; -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+  body::before { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  body::before { animation: none; }
+}
+
+/* O popup nasce abaixo do topo flutuante. */
+.perfil-pop { top: 96px; }
+@media (max-width: 640px) { .perfil-pop { top: 12px; } }
+
+/* Números do dossiê: o papel do site.css tinha prioridade maior. */
+.perfil-stats div:not(:first-child) {
+  background: var(--vidro-fundo), var(--vidro); color: var(--papel);
+}
+.perfil-stats .stat-moedas:not(:first-child) { background: linear-gradient(180deg, rgba(246, 215, 122, .32), rgba(201, 151, 31, .38)); }
+.perfil-aba { color: #ff8da2; }
+dialog { border-radius: var(--vidro-raio); overflow: hidden; }
+
+/* =========================================================
+   Movimento líquido
+   Molas com leve sobra (o vidro "assenta"), pílula que desliza,
+   brilho que segue o cursor e entrada suave ao trocar de página.
+   ========================================================= */
+:root {
+  /* Mola suave: passa ~6% do alvo e assenta. Navegadores sem linear() usam --ease-out. */
+  --mola: linear(0, .06 2%, .24 5%, .53 9%, .83 14%, 1.02 19%, 1.06 23%, 1.05 28%, 1.02 34%, 1 42%, .995 52%, 1);
+  --mola-curta: linear(0, .1 3%, .4 8%, .78 14%, 1.03 21%, 1.05 26%, 1.02 33%, 1 45%, 1);
+}
+
+/* Pílula de vidro da navegação. */
+.nav { position: relative; isolation: isolate; }
+.nav::before {
+  content: ''; position: absolute; z-index: -1; top: 4px; bottom: 4px; left: 0;
+  width: var(--pilula-w, 0); transform: translateX(var(--pilula-x, 0));
+  border-radius: 999px; opacity: 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .26), rgba(255, 255, 255, .08));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55), inset 0 -1px 0 rgba(255, 255, 255, .1), 0 4px 14px rgba(0, 0, 0, .3);
+  transition: transform 520ms var(--ease-out), width 520ms var(--ease-out), opacity 200ms ease;
+  transition: transform 560ms var(--mola), width 560ms var(--mola), opacity 200ms ease;
+}
+.nav.pilula-pronta::before { opacity: 1; }
+.nav.pilula-sem-transicao::before { transition: none; }
+.nav.pilula-pronta a[aria-current="page"] { background: transparent; box-shadow: none; }
+
+/* Botões: crescem um pouco no hover e voltam com mola ao soltar. */
+.btn, .perfil-btn, .filtro, .chip, .cal-nav, .cal-dia, .rede {
+  transition: transform 420ms var(--ease-out), background-color 200ms ease, color 200ms ease,
+    border-color 200ms ease, box-shadow 300ms ease;
+  transition: transform 460ms var(--mola-curta), background-color 200ms ease, color 200ms ease,
+    border-color 200ms ease, box-shadow 300ms ease;
+}
+.btn:active, .perfil-btn:active, .filtro:active, .chip:active, .cal-nav:active, .cal-dia:active {
+  transform: scale(.94); transition-duration: 120ms; transition-timing-function: var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .btn:hover:not(:active):not([disabled]), .perfil-btn:hover:not(:active), .filtro:hover:not(:active), .cal-nav:hover:not(:active) { transform: scale(1.04); }
+  .cal-dia:hover:not(:active) { transform: scale(1.08); }
+}
+
+/* Cartões de vidro: sobem com mola e o brilho da borda acende devagar. */
+.pasta, .membro, .deck, .sala, .rede, .conquista {
+  transition: transform 520ms var(--ease-out), box-shadow 400ms ease, border-color 300ms ease;
+  transition: transform 560ms var(--mola), box-shadow 400ms ease, border-color 300ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .deck:hover, .sala:hover { transform: translateY(-3px); }
+}
+
+/* Brilho especular que segue o ponteiro (posição vem de js/vidro.js). */
+@media (hover: hover) and (pointer: fine) {
+  .btn-primary, .btn-ghost, .btn-ghost-dark, .btn-atualizar, .rede, .perfil-btn, .membro, .pasta, .deck, .sala {
+    background-image:
+      radial-gradient(circle 120px at var(--mx, 50%) var(--my, -40%), rgba(255, 255, 255, var(--brilho-a, 0)), transparent 70%),
+      var(--fundo-vidro-el, var(--vidro-fundo));
+    transition: transform 520ms var(--mola), background-color 200ms ease, color 200ms ease, border-color 300ms ease, box-shadow 400ms ease, --brilho-a 300ms ease;
+  }
+  .btn-primary { --fundo-vidro-el: linear-gradient(180deg, rgba(255, 90, 120, .55), rgba(218, 15, 54, .78) 55%, rgba(170, 8, 40, .85)); }
+  .btn-atualizar { --fundo-vidro-el: linear-gradient(180deg, rgba(255, 90, 120, .55), rgba(218, 15, 54, .8)); }
+  .btn-primary:hover, .btn-atualizar:hover { --fundo-vidro-el: linear-gradient(180deg, rgba(255, 110, 140, .62), rgba(232, 24, 64, .85) 55%, rgba(180, 10, 45, .9)); }
+  .btn-primary:hover, .btn-ghost:hover, .btn-ghost-dark:hover, .btn-atualizar:hover, .rede:hover, .perfil-btn:hover { --brilho-a: .28; }
+  .membro:hover, .pasta:hover, .deck:hover, .sala:hover { --brilho-a: .09; }
+  .membro, .pasta, .deck, .sala { --fundo-vidro-el: var(--vidro-fundo); }
+}
+@property --brilho-a { syntax: '<number>'; inherits: true; initial-value: 0; }
+
+/* Entrada da página: o conteúdo sobe e ganha nitidez, em cascata curta. */
+@keyframes vidro-surge {
+  from { opacity: 0; transform: translateY(14px) scale(.985); filter: blur(6px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+#app.vidro-entra > * { animation: vidro-surge 620ms var(--ease-out) both; }
+#app.vidro-entra > *:nth-child(2) { animation-delay: 60ms; }
+#app.vidro-entra > *:nth-child(3) { animation-delay: 120ms; }
+#app.vidro-entra > *:nth-child(4) { animation-delay: 180ms; }
+#app.vidro-entra > *:nth-child(n+5) { animation-delay: 240ms; }
+
+/* Popup e diálogo entram com mola. */
+.perfil-pop { transition: opacity 220ms var(--ease-out), transform 420ms var(--ease-out); transition: opacity 220ms var(--ease-out), transform 480ms var(--mola-curta); }
+dialog[open] { transition: opacity 240ms var(--ease-out), transform 420ms var(--ease-out); transition: opacity 240ms var(--ease-out), transform 480ms var(--mola-curta); }
+@starting-style {
+  .perfil-pop { opacity: 0; transform: scale(.9) translateY(-8px); }
+  dialog[open] { opacity: 0; transform: scale(.9) translateY(10px); }
+}
+.toast { transition: opacity 300ms ease, transform 500ms var(--ease-out); transition: opacity 300ms ease, transform 560ms var(--mola-curta); }
+
+@media (prefers-reduced-motion: reduce) {
+  .nav::before { transition: opacity 200ms ease; }
+  .btn:hover, .btn:active, .perfil-btn:hover, .perfil-btn:active, .filtro:hover, .filtro:active,
+  .chip:active, .cal-nav:hover, .cal-nav:active, .cal-dia:hover, .cal-dia:active,
+  .deck:hover, .sala:hover { transform: none; }
+  @keyframes vidro-surge { from { opacity: 0; } to { opacity: 1; } }
+  @starting-style {
+    .perfil-pop { transform: none; }
+    dialog[open] { transform: none; }
+  }
+}
