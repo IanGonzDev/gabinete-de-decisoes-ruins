@@ -35,13 +35,20 @@
 
   /* Brilho especular que acompanha o ponteiro em botões e cartões de vidro. */
   var ALVO = '.btn-primary, .btn-ghost, .btn-ghost-dark, .btn-atualizar, .rede, .perfil-btn, .membro, .pasta, .deck, .sala';
-  function brilho(e) {
-    if (e.pointerType && e.pointerType !== 'mouse') return;
+  /* Um cálculo por quadro, no máximo: o ponteiro dispara bem mais eventos que isso. */
+  var pendente = null;
+  function aplicarBrilho() {
+    var e = pendente; pendente = null;
     var el = e.target.closest && e.target.closest(ALVO);
     if (!el) return;
     var r = el.getBoundingClientRect();
-    el.style.setProperty('--mx', ((e.clientX - r.left) / r.width * 100).toFixed(1) + '%');
-    el.style.setProperty('--my', ((e.clientY - r.top) / r.height * 100).toFixed(1) + '%');
+    el.style.setProperty('--mx', Math.round((e.clientX - r.left) / r.width * 100) + '%');
+    el.style.setProperty('--my', Math.round((e.clientY - r.top) / r.height * 100) + '%');
+  }
+  function brilho(e) {
+    if (e.pointerType && e.pointerType !== 'mouse') return;
+    if (!pendente) requestAnimationFrame(aplicarBrilho);
+    pendente = e;
   }
 
   document.addEventListener('DOMContentLoaded', function () {
