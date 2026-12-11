@@ -14,7 +14,7 @@
   --vidro-escuro: linear-gradient(135deg, rgba(30, 22, 24, .62), rgba(12, 9, 10, .48));
   --vidro-borda: rgba(255, 255, 255, .16);
   --vidro-borda-forte: rgba(255, 255, 255, .28);
-  --vidro-desfoque: blur(22px) saturate(170%) brightness(1.05);
+  --vidro-desfoque: blur(16px) saturate(160%);
   --vidro-desfoque-leve: blur(12px) saturate(150%);
   /* Brilho especular: luz de cima à esquerda, reflexo fraco embaixo. */
   --vidro-brilho:
@@ -31,32 +31,22 @@
   --raio: 12px;
 }
 
-/* ---------- Fundo: luzes que o vidro refrata ---------- */
-body {
+/* ---------- Fundo: luzes que o vidro refrata ----------
+   As luzes ficam numa camada fixa própria (composta pela GPU, sem repintar ao rolar)
+   e não se movem: qualquer coisa animada atrás do vidro obriga o navegador a
+   recalcular todos os desfoques a cada quadro. */
+body { background: #070405; }
+body::before {
+  content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
   background:
     radial-gradient(ellipse 60% 45% at 12% 8%, rgba(218, 15, 54, .42), transparent 65%),
     radial-gradient(ellipse 55% 50% at 92% 18%, rgba(112, 44, 140, .38), transparent 65%),
     radial-gradient(ellipse 50% 40% at 70% 85%, rgba(218, 15, 54, .26), transparent 70%),
     radial-gradient(ellipse 45% 40% at 8% 80%, rgba(233, 150, 60, .16), transparent 70%),
     linear-gradient(180deg, #0b0709, #050304 60%, #0a0507);
-  background-attachment: fixed;
+  transform: translateZ(0);
 }
-/* Bolhas que se movem devagar atrás de tudo. */
-body::before {
-  content: ''; position: fixed; inset: -20vmax; z-index: -1; pointer-events: none;
-  background:
-    radial-gradient(circle at 30% 30%, rgba(240, 40, 77, .34), transparent 22vmax),
-    radial-gradient(circle at 75% 60%, rgba(150, 60, 200, .28), transparent 24vmax),
-    radial-gradient(circle at 45% 85%, rgba(255, 170, 90, .14), transparent 20vmax);
-  filter: blur(30px);
-  animation: vidro-deriva 38s ease-in-out infinite alternate;
-}
-@keyframes vidro-deriva {
-  0% { transform: translate3d(0, 0, 0) rotate(0deg); }
-  50% { transform: translate3d(4vmax, -3vmax, 0) rotate(8deg); }
-  100% { transform: translate3d(-3vmax, 4vmax, 0) rotate(-6deg); }
-}
-body::after { opacity: .035; }
+body::after { display: none; }
 .hero::before { opacity: .5; }
 
 /* ---------- Receita base de vidro ---------- */
@@ -66,22 +56,21 @@ body::after { opacity: .035; }
 .perfil-stats div, .recado .feed-corpo, .portal-acesso {
   background: var(--vidro-fundo), var(--vidro);
   background-color: transparent;
-  -webkit-backdrop-filter: var(--vidro-desfoque);
-  backdrop-filter: var(--vidro-desfoque);
   border: 1px solid var(--vidro-borda);
   box-shadow: var(--vidro-brilho), var(--vidro-sombra);
   color: var(--papel);
 }
 
-/* Refração de verdade onde o navegador sabe usar filtro SVG no backdrop (Chromium). */
-.vidro-refrata .topo,
-.vidro-refrata .perfil-pop,
-.vidro-refrata .toast,
-.vidro-refrata .perfil-btn,
-.vidro-refrata .nav,
-.vidro-refrata .btn-primary,
-.vidro-refrata .btn-ghost,
-.vidro-refrata .btn-atualizar {
+
+/* Desfoque de verdade só onde há conteúdo passando por trás: o topo fixo, o popup,
+   o aviso e o fundo do diálogo. Os painéis da página ficam sobre o fundo liso, onde
+   um desfoque não mudaria nada na tela e só custaria GPU. */
+.topo, .perfil-pop, .toast {
+  -webkit-backdrop-filter: var(--vidro-desfoque); backdrop-filter: var(--vidro-desfoque);
+}
+dialog::backdrop { -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+/* Refração (Chromium) só nas superfícies pequenas que aparecem por cima. */
+.vidro-refrata .perfil-pop, .vidro-refrata .toast {
   -webkit-backdrop-filter: url(#vidro-liquido) var(--vidro-desfoque);
   backdrop-filter: url(#vidro-liquido) var(--vidro-desfoque);
 }
@@ -92,7 +81,6 @@ body::after { opacity: .035; }
 /* ---------- Topo flutuante ---------- */
 .faixa-demo {
   background: linear-gradient(90deg, rgba(218, 15, 54, .78), rgba(160, 20, 90, .7));
-  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
   border-bottom: 1px solid rgba(255, 255, 255, .18);
 }
 .topo {
@@ -145,7 +133,6 @@ body::after { opacity: .035; }
   background: var(--vidro-fundo), rgba(255, 255, 255, .06); color: var(--papel);
   border-color: var(--vidro-borda-forte);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 6px 18px rgba(0, 0, 0, .25);
-  -webkit-backdrop-filter: var(--vidro-desfoque-leve); backdrop-filter: var(--vidro-desfoque-leve);
 }
 .btn-ghost:hover, .btn-ghost-dark:hover, .btn-banner:hover {
   background: var(--vidro-fundo), rgba(255, 255, 255, .16); color: #fff; border-color: rgba(255, 255, 255, .45);
@@ -212,7 +199,6 @@ body::after { opacity: .035; }
 .pilha::before, .pilha::after {
   border-radius: var(--vidro-raio); background: rgba(255, 255, 255, .04);
   border: 1px solid rgba(255, 255, 255, .08); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12);
-  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
 }
 .pilha::before { background-color: transparent; }
 .pilha::after { background-color: transparent; }
@@ -228,7 +214,6 @@ body::after { opacity: .035; }
   background: radial-gradient(ellipse at 50% 30%, rgba(255, 255, 255, .14), rgba(0, 0, 0, .35) 70%);
   border: 1px solid rgba(240, 40, 77, .6);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), inset 0 0 30px rgba(218, 15, 54, .25), 0 8px 24px rgba(0, 0, 0, .35);
-  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
 }
 .assento {
   background: rgba(255, 255, 255, .05); border: 1px solid var(--linha-vidro); border-radius: var(--vidro-raio-sm);
@@ -260,7 +245,6 @@ body::after { opacity: .035; }
   border-radius: 12px 12px 0 0; color: #ffd3dc;
   background: var(--vidro-fundo), rgba(255, 255, 255, .1); background-color: transparent;
   border: 1px solid var(--vidro-borda); border-bottom: 0;
-  -webkit-backdrop-filter: var(--vidro-desfoque-leve); backdrop-filter: var(--vidro-desfoque-leve);
 }
 .pasta-link { color: #ff8da2; }
 .pasta:hover { box-shadow: var(--vidro-brilho), 0 24px 60px rgba(0, 0, 0, .5), 0 0 0 1px rgba(240, 40, 77, .4); border-color: var(--vidro-borda-forte); }
@@ -274,7 +258,6 @@ body::after { opacity: .035; }
 .cartaz {
   border-radius: 26px; padding: 14px; transform: rotate(1deg);
   background: var(--vidro-fundo), rgba(255, 255, 255, .08);
-  -webkit-backdrop-filter: var(--vidro-desfoque); backdrop-filter: var(--vidro-desfoque);
   border: 1px solid var(--vidro-borda-forte);
   box-shadow: var(--vidro-brilho), 0 30px 70px rgba(0, 0, 0, .55), 0 0 80px rgba(218, 15, 54, .22);
 }
@@ -365,7 +348,6 @@ body::after { opacity: .035; }
   color: var(--papel); border-radius: 12px 12px 0 0; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3);
   background: var(--vidro-fundo), rgba(255, 255, 255, .1); background-color: transparent;
   border: 1px solid var(--vidro-borda); border-bottom: 0;
-  -webkit-backdrop-filter: var(--vidro-desfoque-leve); backdrop-filter: var(--vidro-desfoque-leve);
 }
 .membro:hover, .membro:focus-visible { border-color: rgba(240, 40, 77, .55); box-shadow: var(--vidro-brilho), 0 24px 60px rgba(0, 0, 0, .5), 0 0 30px rgba(218, 15, 54, .25); }
 
@@ -374,7 +356,6 @@ body::after { opacity: .035; }
 .perfil-aba {
   background: var(--vidro-fundo), rgba(255, 255, 255, .08); border-color: var(--vidro-borda);
   clip-path: none; border-radius: 14px 14px 0 0; padding-right: 18px;
-  -webkit-backdrop-filter: var(--vidro-desfoque-leve); backdrop-filter: var(--vidro-desfoque-leve);
 }
 .perfil-banner { border-radius: 16px; overflow: hidden; transform: none; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .15); }
 .perfil-cab .avatar { border: 6px solid rgba(255, 255, 255, .3); box-shadow: 0 10px 30px rgba(0, 0, 0, .5); }
@@ -404,13 +385,13 @@ body::after { opacity: .035; }
 }
 .pop-banner { border-radius: 25px 25px 0 0; }
 .pop-avatar { border: 5px solid rgba(255, 255, 255, .3); }
-.pop-fechar { background: rgba(0, 0, 0, .35); border: 1px solid var(--vidro-borda); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.pop-fechar { background: rgba(0, 0, 0, .35); border: 1px solid var(--vidro-borda); }
 .pop-stats div { border-radius: 14px; }
 .pop-stats dt { color: var(--texto-suave); }
 .pop-mazos a { border-radius: 14px; overflow: hidden; }
 .pop-acoes .btn-ghost-dark { color: var(--papel); }
 
-dialog::backdrop { background: rgba(5, 3, 4, .45); -webkit-backdrop-filter: blur(10px) saturate(140%); backdrop-filter: blur(10px) saturate(140%); }
+dialog::backdrop { background: rgba(5, 3, 4, .45); }
 .editor { background: var(--vidro-fundo), rgba(24, 16, 18, .55); overflow: hidden; }
 .cmd-escolhido { background: rgba(255, 255, 255, .06); border: 1px solid var(--vidro-borda); border-radius: var(--vidro-raio-sm); }
 
@@ -433,16 +414,11 @@ dialog::backdrop { background: rgba(5, 3, 4, .45); -webkit-backdrop-filter: blur
 }
 @media (max-width: 640px) {
   .topo { margin: 10px 10px 0; padding: 10px 12px; }
-  .vidro-refrata .topo { -webkit-backdrop-filter: var(--vidro-desfoque); backdrop-filter: var(--vidro-desfoque); }
 }
 
-/* Sem suporte a backdrop-filter: vidro opaco escuro, texto continua legível. */
+/* Sem suporte a backdrop-filter: topo, popup e aviso ficam escuros e opacos. */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .topo, .perfil-pop, .editor, .toast, .ficha, .pasta, .deck, .membro, .perfil, .banner-picker,
-  .aviso-acesso, .ranking-folha, .extrato, .agenda-folha, .recado-form, .sala, .busca-campo,
-  .rede, .ordem, .conquista, .perfil-btn, .recado .feed-corpo, .portal-acesso, .cartaz {
-    background-color: rgba(28, 20, 22, .94);
-  }
+  .topo, .perfil-pop, .toast { background-color: rgba(28, 20, 22, .94); }
 }
 
 /* Transparência reduzida pedida pelo sistema: menos vidro, mais contraste. */
@@ -450,12 +426,9 @@ dialog::backdrop { background: rgba(5, 3, 4, .45); -webkit-backdrop-filter: blur
   .topo, .perfil-pop, .editor, .toast, .ficha, .pasta, .deck, .membro, .perfil, .banner-picker,
   .aviso-acesso, .ranking-folha, .extrato, .agenda-folha, .recado-form, .sala, .busca-campo,
   .rede, .ordem, .conquista, .perfil-btn, .recado .feed-corpo, .portal-acesso, .cartaz {
-    background: #1c1416; -webkit-backdrop-filter: none; backdrop-filter: none;
+    background: #1c1416;
   }
-  body::before { display: none; }
-}
-@media (prefers-reduced-motion: reduce) {
-  body::before { animation: none; }
+  .topo, .perfil-pop, .toast, dialog::backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 
 /* O popup nasce abaixo do topo flutuante. */
@@ -539,8 +512,8 @@ dialog { border-radius: var(--vidro-raio); overflow: hidden; }
 
 /* Entrada da página: o conteúdo sobe e ganha nitidez, em cascata curta. */
 @keyframes vidro-surge {
-  from { opacity: 0; transform: translateY(14px) scale(.985); filter: blur(6px); }
-  to { opacity: 1; transform: none; filter: none; }
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
 }
 #app.vidro-entra > * { animation: vidro-surge 620ms var(--ease-out) both; }
 #app.vidro-entra > *:nth-child(2) { animation-delay: 60ms; }
