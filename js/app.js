@@ -43,6 +43,7 @@
   }
   var state = demo ? load() : null;
   var gateMessage = 'Verificando o acesso…';
+  var guestNotice = '';
   var authBusy = !demo;
   var writeBusy = false;
   var authGeneration = 0;
@@ -50,6 +51,7 @@
 
   var authMessages = {
     session_required: 'Entre com sua conta do Discord para acessar a comunidade.',
+    login_required: 'Agenda, mesas, mazos e perfis são só para membros. Entre com sua conta do Discord para continuar.',
     not_configured: 'O login com Discord ainda não foi ativado para este site.',
     not_a_member: 'Sua conta precisa fazer parte do servidor do Gabinete.',
     membership_pending: 'Conclua a entrada no servidor do Gabinete e tente novamente.',
@@ -71,7 +73,45 @@
     }
     return '<section class="aviso-acesso portal-acesso"><img src="assets/burocrata-estrellado.png" alt="">' +
       '<h1 class="sec-titulo">Gabinete de Decisões Ruins</h1><p role="status">' +
-      esc(backend.configured ? gateMessage : authMessages.not_configured) + '</p>' + actions + '</section>';
+      esc(backend.configured ? gateMessage : authMessages.not_configured) + '</p>' + actions +
+      '<p><a href="#/">← Voltar para o início</a></p></section>';
+  }
+
+  /* Modo convidado: sem login, só a portada pública (artigos, redes e o convite para entrar).
+     Agenda, mural, ranking, mesas, mazos e perfis exigem a conta do Discord. */
+  function viewGuestHome() {
+    var aviso = guestNotice ? '<p class="convite-aviso" role="status">' + esc(guestNotice) + '</p>' : '';
+    var entrar = backend.configured
+      ? '<button class="btn btn-primary" type="button" data-action="login"' + (authBusy ? ' disabled' : '') + '>' +
+        (authBusy ? 'Verificando o acesso…' : 'Entrar com Discord') + '</button>'
+      : '<p>' + esc(authMessages.not_configured) + '</p>';
+    if (backend.local) entrar += '<p><a href="?demo=1">Abrir demonstração local</a></p>';
+    return viewBoletim() +
+      '<section class="hero">' +
+        '<div class="hero-text">' +
+          '<p class="kicker">Ofício circular nº 001 · Comunidade de Commander</p>' +
+          '<h1 class="hero-title">Gabinete<br>de Decisões<br><span>Ruins</span></h1>' +
+          '<p class="hero-lede">Toda jogada questionável merece protocolo, carimbo e três vias. Registre a mesa, colha as assinaturas e deixe o Gabinete homologar a vitória.</p>' +
+          '<div class="hero-actions">' +
+            '<a class="btn btn-primary" href="novidades-nauctis.html">Ler as novidades</a>' +
+            (backend.configured ? '<button class="btn btn-ghost" type="button" data-action="login"' + (authBusy ? ' disabled' : '') + '>Entrar com Discord</button>' : '') +
+          '</div>' +
+        '</div>' +
+        '<figure class="cartaz">' +
+          '<div class="cartaz-bandeira" aria-hidden="true"><span class="listras"></span>' + EMBLEMA + '<span class="listras"></span></div>' +
+          '<div class="cartaz-arte">' +
+            '<img src="assets/burocrata-estrellado.png" alt="Ilustração do burocrata estrelado: figura de cabeça em forma de estrela, de terno e gravata vermelha, carimbando um papel com um X enquanto o café esfria." width="1254" height="1254">' +
+            '<span class="stamp stamp-hero" aria-hidden="true">Indeferido</span>' +
+          '</div>' +
+          '<figcaption class="cartaz-rodape"><span class="cartaz-docs" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="cartaz-lema">“Assine em três vias.”</span></figcaption>' +
+        '</figure>' +
+      '</section>' +
+      viewRedes() +
+      '<section class="aviso-acesso rasgado-baixo convite" aria-labelledby="t-convite">' +
+        '<h2 id="t-convite">Área dos membros</h2>' +
+        '<p>Agenda, mural de recados, ranking, mesas de Commander, mazos e perfis ficam disponíveis para quem faz parte do servidor do Gabinete no Discord.</p>' +
+        aviso + entrar +
+      '</section>';
   }
 
   function showGate(error) {
@@ -82,6 +122,8 @@
     draft = null;
     closeEditor();
     gateMessage = authMessages[error?.message] || 'Não foi possível verificar o acesso agora. Tente novamente.';
+    /* Sem sessão é o caso normal do convidado: a portada não mostra aviso nenhum. */
+    guestNotice = error?.message === 'session_required' ? '' : gateMessage;
     document.title = 'Gabinete de Decisões Ruins';
     renderIdentity();
     renderStorageNote();
@@ -431,8 +473,11 @@
 
   /* ---------- Cabeçalho: identidade de teste ---------- */
   function renderIdentity() {
-    document.querySelector('.nav').hidden = !state;
+    document.querySelector('.nav').hidden = !state && !backend.configured;
     document.querySelector('.identidade').hidden = !state;
+    var entrar = document.querySelector('.topo-entrar');
+    entrar.hidden = !!state || !backend.configured;
+    entrar.disabled = authBusy;
     document.getElementById('identity-test').hidden = !demo;
     document.querySelector('[data-action="refresh"]').hidden = demo || !state;
     document.querySelector('[data-action="logout"]').hidden = demo || !state;
@@ -475,10 +520,7 @@
     '<rect x="38" y="70" width="24" height="7" fill="#FEF3F2"/></svg>';
   /* Clipe de papel. */
   var CLIPE = '<svg viewBox="0 0 24 64" xmlns="http://www.w3.org/2000/svg"><path d="M8 20 V48 a6 6 0 0 0 12 0 V12 a9 9 0 0 0 -18 0 V52" fill="none" stroke="#c9c3bb" stroke-width="2.6" stroke-linecap="round"/></svg>';
-  function viewHome() {
-    var pending = state.matches.filter(isPending).length;
-    var done = state.matches.length - pending;
-    var mine = statsFor(state.currentId).pending;
+  function viewBoletim() {
     return '<aside class="boletim" aria-label="Novidades">' +
         '<a href="novidades-nauctis.html">' +
           '<img src="assets/nauctis/precon-terrors-of-the-abyss.jpg" alt="" width="800" height="800">' +
@@ -487,7 +529,13 @@
           '<span class="boletim-desc">Vazamentos do deck Terrors of the Abyss e das cartas reveladas.</span>' +
           '<span class="boletim-link">Ler o artigo →</span></span>' +
         '</a>' +
-      '</aside>' +
+      '</aside>';
+  }
+  function viewHome() {
+    var pending = state.matches.filter(isPending).length;
+    var done = state.matches.length - pending;
+    var mine = statsFor(state.currentId).pending;
+    return viewBoletim() +
       viewAgenda() +
       '<section class="hero">' +
         '<div class="hero-text">' +
@@ -1463,8 +1511,8 @@
     return { page: parts[0] || 'inicio', arg: arg };
   }
   function render() {
-    if (!state) { app.innerHTML = viewGate(); var c0 = document.getElementById('identity-coins'); if (c0) c0.hidden = true; return; }
     var r = parseRoute();
+    if (!state) { renderGuest(r); return; }
     var html, nav = r.page;
     if (r.page === 'competicoes') html = viewCompeticoes();
     else if (r.page === 'comunidade') html = viewComunidade();
@@ -1485,6 +1533,21 @@
     var titles = { inicio: 'Gabinete de Decisões Ruins', competicoes: 'Competições · Gabinete', comunidade: 'Comunidade · Gabinete' };
     document.title = r.page === 'perfil' && member(r.arg) ? member(r.arg).name + ' · Gabinete' : (titles[nav] || titles.inicio);
   }
+  function renderGuest(r) {
+    var c0 = document.getElementById('identity-coins'); if (c0) c0.hidden = true;
+    var home = r.page === 'inicio' || !['competicoes', 'comunidade', 'perfil'].includes(r.page);
+    var nav = home ? 'inicio' : (r.page === 'perfil' ? 'comunidade' : r.page);
+    if (!home) gateMessage = authBusy ? 'Verificando o acesso…' : (guestNotice || authMessages.login_required);
+    app.innerHTML = home ? viewGuestHome() : viewGate();
+    if (home) carimboDoCartaz(app.querySelector('.stamp-hero'));
+    renderIdentity();
+    document.body.dataset.page = nav;
+    document.querySelectorAll('.nav a').forEach(function (a) {
+      if (a.dataset.nav === nav) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    });
+    document.title = 'Gabinete de Decisões Ruins';
+  }
+  var DESTINO_KEY = 'gdr-destino-login';
   var lastPage = null;
   var pendingJump = false;
   /* Fecha o popup ao clicar fora dele ou com Esc. */
@@ -1514,6 +1577,7 @@
     if (a === 'login') {
       if (authBusy || !backend.configured) return;
       authBusy = true;
+      try { sessionStorage.setItem(DESTINO_KEY, location.hash); } catch (err) { /* sem armazenamento: volta para o início */ }
       render();
       backend.login().catch(showGate);
       return;
@@ -1690,6 +1754,9 @@
   } else {
     backend.initialState().then(function (snapshot) {
       authBusy = false;
+      var destino = null;
+      try { destino = sessionStorage.getItem(DESTINO_KEY); sessionStorage.removeItem(DESTINO_KEY); } catch (err) { /* nada */ }
+      if (destino && destino !== location.hash && /^#\/[\w%\/-]*$/.test(destino)) history.replaceState(null, '', location.pathname + destino);
       useServerState(snapshot);
     }).catch(showGate);
     window.addEventListener('focus', function () {
