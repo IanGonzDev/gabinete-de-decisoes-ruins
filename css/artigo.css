@@ -66,3 +66,7 @@
 .cartas { list-style: none; padding: 0; }
 .cartas li { border-left: 3px solid var(--rojo); padding: 4px 0 4px 14px; margin-bottom: 16px; font-size: 16px; line-height: 1.55; }
 .cartas strong { font-size: 17px; }
+.artigo-carta img { max-width: 340px; margin: 0 auto; border-radius: 12px; border: 0; }
+.artigo-duas { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.artigo-duas .artigo-figura { margin: 20px 0; }
+@media (max-width: 520px) { .artigo-duas { grid-template-columns: 1fr; } }
