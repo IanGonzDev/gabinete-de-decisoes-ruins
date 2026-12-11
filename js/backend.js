@@ -81,8 +81,13 @@
 
   async function initialState() {
     if (!configured) throw new Error("not_configured");
-    const api = await client();
     const url = new URL(location.href);
+    /* Convidado sem sessão salva nem retorno do OAuth: não carrega o cliente do Supabase. */
+    if (!localStorage.getItem(storageKey) && !url.searchParams.has("code") && !url.searchParams.has("error")
+      && !new URLSearchParams(url.hash.slice(1)).has("error")) {
+      throw new Error("session_required");
+    }
+    const api = await client();
     if (url.searchParams.has("error") || new URLSearchParams(url.hash.slice(1)).has("error")) {
       history.replaceState(null, "", url.pathname);
       throw new Error("oauth_cancelled");

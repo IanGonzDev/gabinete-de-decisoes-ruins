@@ -1013,3 +1013,9 @@ dialog[open]::backdrop { transition: opacity 220ms ease; }
     dialog[open] { transform: none; }
   }
 }
+
+/* ---------- Modo convidado ---------- */
+.convite { margin: 0 0 48px; }
+.convite .btn { margin-top: 4px; }
+.convite-aviso { font-weight: 700; color: var(--rojo-escuro, #a00) !important; }
+.portal-acesso p:last-child { margin: 1rem 0 0; }
