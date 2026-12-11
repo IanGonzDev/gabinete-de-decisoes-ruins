@@ -500,9 +500,9 @@
         '</figure>' +
       '</section>' +
       '<a class="boletim" href="novidades-nauctis.html">' +
-        '<div class="boletim-txt"><p class="kicker">Boletim do Gabinete · Novidades</p>' +
-        '<h2>Nauctis: o reino submerso</h2>' +
-        '<p>Vazamentos do precon Terrors of the Abyss e das cartas de monstros marinhos.</p></div>' +
+        '<div class="boletim-txt"><p class="kicker">Novidades · Magic: The Gathering</p>' +
+        '<h2>Nauctis: The Sunken Realm</h2>' +
+        '<p>Vazamentos do deck Terrors of the Abyss e das cartas reveladas.</p></div>' +
         '<span class="boletim-link">Ler o artigo →</span>' +
       '</a>' +
       viewRedes() +
