@@ -501,8 +501,8 @@
       '</section>' +
       '<a class="boletim" href="novidades-nauctis.html">' +
         '<div class="boletim-txt"><p class="kicker">Boletim do Gabinete · Novidades</p>' +
-        '<h2>Expansão de Nauctis</h2>' +
-        '<p>Tudo o que já sabemos sobre a nova expansão.</p></div>' +
+        '<h2>Nauctis: o reino submerso</h2>' +
+        '<p>Vazamentos do precon Terrors of the Abyss e das cartas de monstros marinhos.</p></div>' +
         '<span class="boletim-link">Ler o artigo →</span>' +
       '</a>' +
       viewRedes() +

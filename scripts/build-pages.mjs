@@ -15,6 +15,8 @@ if ((await readdir(target)).length) {
 }
 const files = [
   "index.html", "novidades-nauctis.html", "assets/burocrata-estrellado.png",
+  "assets/nauctis/precon-terrors-of-the-abyss.jpg", "assets/nauctis/vazamento-1.jpg",
+  "assets/nauctis/vazamento-2.jpg", "assets/nauctis/vazamento-3.jpg",
   "css/site.css", "css/artigo.css",
   "js/data.js", "js/backend.js", "js/app.js",
 ];
