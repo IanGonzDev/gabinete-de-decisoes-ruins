@@ -70,3 +70,8 @@
 .artigo-duas { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .artigo-duas .artigo-figura { margin: 20px 0; }
 @media (max-width: 520px) { .artigo-duas { grid-template-columns: 1fr; } }
+.artigo-lista { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; align-items: start; margin: 20px 0 8px; }
+.artigo-lista figure { margin: 0; }
+.artigo-lista img { margin: 0; border: 2px solid var(--tinta); }
+.artigo-lista figcaption { font-size: 13px; color: var(--cinza); text-align: center; margin-top: 6px; }
+@media (max-width: 520px) { .artigo-lista { grid-template-columns: 1fr; } .artigo-lista img { max-width: 300px; margin: 0 auto; } }

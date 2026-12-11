@@ -19,6 +19,7 @@ const files = [
   "assets/nauctis/vazamento-2.jpg", "assets/nauctis/vazamento-3.jpg",
   "assets/nauctis/vazamento-4.jpg", "assets/nauctis/xeketh.jpg",
   "assets/nauctis/ethereal-forager.jpg", "assets/nauctis/serpent-of-yawning-depths.jpg",
+  "assets/nauctis/lista-1-criaturas.jpg", "assets/nauctis/lista-2-magicas.jpg", "assets/nauctis/lista-3-terrenos.jpg",
   "css/site.css", "css/artigo.css",
   "js/data.js", "js/backend.js", "js/app.js",
 ];
