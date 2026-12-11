@@ -469,3 +469,102 @@ dialog::backdrop { background: rgba(5, 3, 4, .45); -webkit-backdrop-filter: blur
 .perfil-stats .stat-moedas:not(:first-child) { background: linear-gradient(180deg, rgba(246, 215, 122, .32), rgba(201, 151, 31, .38)); }
 .perfil-aba { color: #ff8da2; }
 dialog { border-radius: var(--vidro-raio); overflow: hidden; }
+
+/* =========================================================
+   Movimento líquido
+   Molas com leve sobra (o vidro "assenta"), pílula que desliza,
+   brilho que segue o cursor e entrada suave ao trocar de página.
+   ========================================================= */
+:root {
+  /* Mola suave: passa ~6% do alvo e assenta. Navegadores sem linear() usam --ease-out. */
+  --mola: linear(0, .06 2%, .24 5%, .53 9%, .83 14%, 1.02 19%, 1.06 23%, 1.05 28%, 1.02 34%, 1 42%, .995 52%, 1);
+  --mola-curta: linear(0, .1 3%, .4 8%, .78 14%, 1.03 21%, 1.05 26%, 1.02 33%, 1 45%, 1);
+}
+
+/* Pílula de vidro da navegação. */
+.nav { position: relative; isolation: isolate; }
+.nav::before {
+  content: ''; position: absolute; z-index: -1; top: 4px; bottom: 4px; left: 0;
+  width: var(--pilula-w, 0); transform: translateX(var(--pilula-x, 0));
+  border-radius: 999px; opacity: 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .26), rgba(255, 255, 255, .08));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55), inset 0 -1px 0 rgba(255, 255, 255, .1), 0 4px 14px rgba(0, 0, 0, .3);
+  transition: transform 520ms var(--ease-out), width 520ms var(--ease-out), opacity 200ms ease;
+  transition: transform 560ms var(--mola), width 560ms var(--mola), opacity 200ms ease;
+}
+.nav.pilula-pronta::before { opacity: 1; }
+.nav.pilula-sem-transicao::before { transition: none; }
+.nav.pilula-pronta a[aria-current="page"] { background: transparent; box-shadow: none; }
+
+/* Botões: crescem um pouco no hover e voltam com mola ao soltar. */
+.btn, .perfil-btn, .filtro, .chip, .cal-nav, .cal-dia, .rede {
+  transition: transform 420ms var(--ease-out), background-color 200ms ease, color 200ms ease,
+    border-color 200ms ease, box-shadow 300ms ease;
+  transition: transform 460ms var(--mola-curta), background-color 200ms ease, color 200ms ease,
+    border-color 200ms ease, box-shadow 300ms ease;
+}
+.btn:active, .perfil-btn:active, .filtro:active, .chip:active, .cal-nav:active, .cal-dia:active {
+  transform: scale(.94); transition-duration: 120ms; transition-timing-function: var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .btn:hover:not(:active):not([disabled]), .perfil-btn:hover:not(:active), .filtro:hover:not(:active), .cal-nav:hover:not(:active) { transform: scale(1.04); }
+  .cal-dia:hover:not(:active) { transform: scale(1.08); }
+}
+
+/* Cartões de vidro: sobem com mola e o brilho da borda acende devagar. */
+.pasta, .membro, .deck, .sala, .rede, .conquista {
+  transition: transform 520ms var(--ease-out), box-shadow 400ms ease, border-color 300ms ease;
+  transition: transform 560ms var(--mola), box-shadow 400ms ease, border-color 300ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .deck:hover, .sala:hover { transform: translateY(-3px); }
+}
+
+/* Brilho especular que segue o ponteiro (posição vem de js/vidro.js). */
+@media (hover: hover) and (pointer: fine) {
+  .btn-primary, .btn-ghost, .btn-ghost-dark, .btn-atualizar, .rede, .perfil-btn, .membro, .pasta, .deck, .sala {
+    background-image:
+      radial-gradient(circle 120px at var(--mx, 50%) var(--my, -40%), rgba(255, 255, 255, var(--brilho-a, 0)), transparent 70%),
+      var(--fundo-vidro-el, var(--vidro-fundo));
+    transition: transform 520ms var(--mola), background-color 200ms ease, color 200ms ease, border-color 300ms ease, box-shadow 400ms ease, --brilho-a 300ms ease;
+  }
+  .btn-primary { --fundo-vidro-el: linear-gradient(180deg, rgba(255, 90, 120, .55), rgba(218, 15, 54, .78) 55%, rgba(170, 8, 40, .85)); }
+  .btn-atualizar { --fundo-vidro-el: linear-gradient(180deg, rgba(255, 90, 120, .55), rgba(218, 15, 54, .8)); }
+  .btn-primary:hover, .btn-atualizar:hover { --fundo-vidro-el: linear-gradient(180deg, rgba(255, 110, 140, .62), rgba(232, 24, 64, .85) 55%, rgba(180, 10, 45, .9)); }
+  .btn-primary:hover, .btn-ghost:hover, .btn-ghost-dark:hover, .btn-atualizar:hover, .rede:hover, .perfil-btn:hover { --brilho-a: .28; }
+  .membro:hover, .pasta:hover, .deck:hover, .sala:hover { --brilho-a: .09; }
+  .membro, .pasta, .deck, .sala { --fundo-vidro-el: var(--vidro-fundo); }
+}
+@property --brilho-a { syntax: '<number>'; inherits: true; initial-value: 0; }
+
+/* Entrada da página: o conteúdo sobe e ganha nitidez, em cascata curta. */
+@keyframes vidro-surge {
+  from { opacity: 0; transform: translateY(14px) scale(.985); filter: blur(6px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+#app.vidro-entra > * { animation: vidro-surge 620ms var(--ease-out) both; }
+#app.vidro-entra > *:nth-child(2) { animation-delay: 60ms; }
+#app.vidro-entra > *:nth-child(3) { animation-delay: 120ms; }
+#app.vidro-entra > *:nth-child(4) { animation-delay: 180ms; }
+#app.vidro-entra > *:nth-child(n+5) { animation-delay: 240ms; }
+
+/* Popup e diálogo entram com mola. */
+.perfil-pop { transition: opacity 220ms var(--ease-out), transform 420ms var(--ease-out); transition: opacity 220ms var(--ease-out), transform 480ms var(--mola-curta); }
+dialog[open] { transition: opacity 240ms var(--ease-out), transform 420ms var(--ease-out); transition: opacity 240ms var(--ease-out), transform 480ms var(--mola-curta); }
+@starting-style {
+  .perfil-pop { opacity: 0; transform: scale(.9) translateY(-8px); }
+  dialog[open] { opacity: 0; transform: scale(.9) translateY(10px); }
+}
+.toast { transition: opacity 300ms ease, transform 500ms var(--ease-out); transition: opacity 300ms ease, transform 560ms var(--mola-curta); }
+
+@media (prefers-reduced-motion: reduce) {
+  .nav::before { transition: opacity 200ms ease; }
+  .btn:hover, .btn:active, .perfil-btn:hover, .perfil-btn:active, .filtro:hover, .filtro:active,
+  .chip:active, .cal-nav:hover, .cal-nav:active, .cal-dia:hover, .cal-dia:active,
+  .deck:hover, .sala:hover { transform: none; }
+  @keyframes vidro-surge { from { opacity: 0; } to { opacity: 1; } }
+  @starting-style {
+    .perfil-pop { transform: none; }
+    dialog[open] { transform: none; }
+  }
+}
